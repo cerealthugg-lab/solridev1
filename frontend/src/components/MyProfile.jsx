@@ -447,6 +447,26 @@ function SettingsModal({ open, onClose, user, logout, api, onShiftImage }) {
           </div>
 
           <div className="space-y-2">
+            {user?.is_admin && (
+              <Link
+                to="/admin"
+                onClick={onClose}
+                data-testid="settings-admin-link"
+                className="w-full flex items-center justify-between p-3.5 bg-[#FF3366]/10 border border-[#FF3366]/30 rounded-xl hover:border-[#FF3366]/60 transition-colors text-left group"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="w-8 h-8 rounded-lg bg-[#FF3366]/20 flex items-center justify-center text-[#FF3366]">
+                    <Shield size={16} />
+                  </div>
+                  <div>
+                    <div className="text-xs font-black uppercase tracking-wider text-white">Admin Moderation Panel</div>
+                    <div className="text-[10px] text-[#FF3366]/90 font-medium">Review spots · clips · users · reports</div>
+                  </div>
+                </div>
+                <span className="text-[#FF3366] font-black text-sm">→</span>
+              </Link>
+            )}
+
             {/* Shift Image */}
             <button
               onClick={onShiftImage}

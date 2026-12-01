@@ -493,7 +493,14 @@ var SpotDetailCard = function(props) {
               {props.spotTricks.slice(0, 6).map(function(t) {
                 return (
                   <a key={t.id} href={"/tricks#" + t.id} className="relative aspect-square bg-black overflow-hidden group" title={t.trick_name + " by " + t.user_id}>
-                    <video src={t.video_url} muted playsInline preload="metadata" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
+                    <video
+                      src={t.video_url + "#t=0.001"}
+                      muted
+                      playsInline
+                      preload="auto"
+                      onLoadedMetadata={function(e) { try { e.target.currentTime = 0.001; } catch (_) {} }}
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                    />
                     <div className="absolute inset-0 flex items-center justify-center bg-black/30 group-hover:bg-black/10 transition-colors">
                       <Play size={18} className="text-white" fill="white" />
                     </div>
@@ -1041,7 +1048,10 @@ var SpotsMapPage = function(props) {
         {nearbySpots.length === 0 ? (
           <div className="text-center py-10 rounded-2xl border border-dashed border-neutral-800 text-neutral-500 text-sm">No spots yet. Be the first to add one!</div>
         ) : (
-          <div className="space-y-2 max-h-96 overflow-y-auto" data-testid="nearest-spots-list">
+          <div
+            className={"space-y-2 " + (openSource === 'list' && selectedSpot ? "" : "max-h-96 overflow-y-auto")}
+            data-testid="nearest-spots-list"
+          >
                         {nearbySpots.map(function(spot) {
               var typeInfo = SPOT_TYPES.find(function(t) { return t.value === spot.spot_type; }) || SPOT_TYPES[0];
               var isSelectedInList = selectedSpot && selectedSpot.id === spot.id && openSource === 'list';
@@ -1051,7 +1061,7 @@ var SpotsMapPage = function(props) {
                 <div 
                   key={spot.id} 
                   data-testid={'nearest-spot-' + spot.id}
-                  className={"rounded-2xl overflow-hidden transition-all duration-300 " + (isSelectedInList ? "border border-[#D2FF00]/40 bg-neutral-950 shadow-2xl my-3" : "bg-neutral-950 border border-transparent hover:bg-neutral-900")}
+                  className={"rounded-2xl overflow-hidden transition-all duration-300 " + (isSelectedInList ? "border border-[#D2FF00]/40 ring-1 ring-[#D2FF00]/30 bg-neutral-950 shadow-2xl my-3" : "bg-neutral-950 border border-transparent hover:bg-neutral-900")}
                 >
                   {/* Spot Row Header */}
                   <div
@@ -1067,7 +1077,7 @@ var SpotsMapPage = function(props) {
                           if (cardEl) {
                             cardEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
                           }
-                        }, 120);
+                        }, 160);
                       }
                     }}
                     className="flex items-center gap-3 p-2.5 cursor-pointer select-none"

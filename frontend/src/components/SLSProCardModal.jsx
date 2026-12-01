@@ -9,7 +9,7 @@ export function calculateSkaterLevel(tricksCount = 0) {
   const remainingForNext = isMax ? 0 : 10 - (tricksCount % 10);
   
   let rankTitle = 'Amateur Street Ripper';
-  if (level >= 10) rankTitle = 'SLS PRO RIDER';
+  if (level >= 10) rankTitle = 'SOLRIDE PRO RIDER';
   else if (level >= 8) rankTitle = 'Master Tech Specialist';
   else if (level >= 6) rankTitle = 'Sponsored Flow Team';
   else if (level >= 4) rankTitle = 'Local Spot Legend';
@@ -26,7 +26,7 @@ export default function SLSProCardModal({ open, onClose, user, tricksCount = 0, 
 
   const handleListInStore = () => {
     if (!isMax) {
-      toast.error("Reach Level 10 (100 tricks) to unlock and list your SLS Pro Card!");
+      toast.error("Reach Level 10 (100 tricks) to unlock and list your Pro Card!");
       return;
     }
     setListed(true);
@@ -36,8 +36,8 @@ export default function SLSProCardModal({ open, onClose, user, tricksCount = 0, 
   const handleShare = () => {
     if (navigator.share) {
       navigator.share({
-        title: `${user.username}'s Official SLS Pro Skater Card`,
-        text: `Check out ${user.username}'s official SLS Pro Skater Card on SOLRIDE!`,
+        title: `${user.username}'s Official SOLRIDE Pro Skater Card`,
+        text: `Check out ${user.username}'s official Pro Skater Card on SOLRIDE!`,
         url: window.location.href,
       }).catch(() => {});
     } else {
@@ -46,7 +46,7 @@ export default function SLSProCardModal({ open, onClose, user, tricksCount = 0, 
     }
   };
 
-  const serialNumber = `SLS-${(user.username || 'SK8').slice(0, 4).toUpperCase()}-#${String(tricksCount).padStart(3, '0')}`;
+  const serialNumber = `SOLRIDE-${(user.username || 'SK8').slice(0, 4).toUpperCase()}-#${String(tricksCount).padStart(3, '0')}`;
 
   return (
     <div className="fixed inset-0 z-[10000] flex items-center justify-center p-4 bg-black/85 backdrop-blur-md animate-fadeIn">
@@ -63,7 +63,7 @@ export default function SLSProCardModal({ open, onClose, user, tricksCount = 0, 
         {/* Modal Close Button */}
         <div className="flex items-center justify-between relative z-10">
           <div className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-widest text-[#D2FF00]">
-            <Sparkles size={14} /> Official SLS Collectible Card
+            <Sparkles size={14} /> Official SOLRIDE Collectible Card
           </div>
           <button 
             onClick={onClose} 
@@ -80,7 +80,7 @@ export default function SLSProCardModal({ open, onClose, user, tricksCount = 0, 
             {/* Card Header */}
             <div className="flex justify-between items-start border-b border-neutral-900 pb-3">
               <div>
-                <span className="text-[9px] font-mono font-bold tracking-widest uppercase text-neutral-500">SOLRIDE x SLS</span>
+                <span className="text-[9px] font-mono font-bold tracking-widest uppercase text-neutral-500">SOLRIDE</span>
                 <h3 className="text-lg font-black italic tracking-tighter text-white uppercase">PRO CARD</h3>
               </div>
               <div className="text-right">
@@ -109,7 +109,7 @@ export default function SLSProCardModal({ open, onClose, user, tricksCount = 0, 
 
               {/* Holographic Watermark */}
               <div className="absolute bottom-2 left-2 text-[9px] font-black tracking-widest text-white/50 uppercase italic pointer-events-none">
-                SLS OFFICIAL CERTIFIED
+                SOLRIDE OFFICIAL CERTIFIED
               </div>
             </div>
 
@@ -195,7 +195,7 @@ export default function SLSProCardModal({ open, onClose, user, tricksCount = 0, 
                 <span className="text-[#D2FF00] font-mono">{tricksCount}/100 Tricks</span>
               </div>
               <p className="text-[10px] text-neutral-500 leading-relaxed">
-                Log {100 - tricksCount} more clips to unlock your minted SLS Holographic Card and place it in the store for DFQ hype!
+                Log {100 - tricksCount} more clips to unlock your minted SOLRIDE Holographic Card and place it in the store for DFQ hype!
               </p>
             </div>
           )}

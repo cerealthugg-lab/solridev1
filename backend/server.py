@@ -1801,6 +1801,7 @@ async def admin_stats(admin: dict = Depends(get_admin_user)):
     rides = supabase.table('rides').select('id', count='exact').eq('status', 'completed').execute()
     messages = supabase.table('messages').select('id', count='exact').execute()
     reports = supabase.table('message_reports').select('id', count='exact').execute()
+    content_reports = supabase.table('content_reports').select('id', count='exact').eq('status', 'open').execute()
 
     total_dfq_row = supabase.table('users').select('wallet_balance').execute()
     total_dfq = sum([(r.get('wallet_balance') or 0) for r in total_dfq_row.data])
@@ -1810,7 +1811,7 @@ async def admin_stats(admin: dict = Depends(get_admin_user)):
         "spots": spots.count or 0,
         "rides": rides.count or 0,
         "messages": messages.count or 0,
-        "reports": reports.count or 0,
+        "reports": (reports.count or 0) + (content_reports.count or 0),
         "total_dfq": round(total_dfq, 2)
     }
 
@@ -1888,7 +1889,13 @@ async def admin_unban_chat(username: str, admin: dict = Depends(get_admin_user))
 
 @api.delete("/admin/spots/{spot_id}")
 async def admin_delete_spot(spot_id: str, admin: dict = Depends(get_admin_user)):
-    supabase.table('spots').delete().eq('id', spot_id).execute()
+    _delete_spot_fully(spot_id)
+    return {"success": True}
+
+
+@api.delete("/admin/tricks/{trick_id}")
+async def admin_delete_trick(trick_id: str, admin: dict = Depends(get_admin_user)):
+    _delete_trick_fully(trick_id)
     return {"success": True}
 
 

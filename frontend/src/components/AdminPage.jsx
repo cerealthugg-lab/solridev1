@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { toast } from './ui/sonner';
-import { Shield, MapPin, Video, MessageCircle, Users, AlertTriangle, Trash2, EyeOff, BarChart3, RefreshCw, ChevronRight, Search, Coins, Route } from 'lucide-react';
+import { Shield, MapPin, Video, MessageCircle, Users, AlertTriangle, Trash2, EyeOff, BarChart3, RefreshCw, ChevronRight, Search, Coins, Route, Check } from 'lucide-react';
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL || '';
 const api = axios.create({ baseURL: BACKEND_URL + '/api' });
@@ -69,6 +69,7 @@ function AdminPage() {
   const [tricks, setTricks] = useState([]);
   const [messages, setMessages] = useState([]);
   const [reports, setReports] = useState([]);
+  const [contentReports, setContentReports] = useState([]);
   const [adminStatus, setAdminStatus] = useState('loading');
   const [query, setQuery] = useState('');
   const [confirm, setConfirm] = useState(null);
@@ -85,10 +86,11 @@ function AdminPage() {
   const fetchTricks = async () => { try { const r = await api.get('/tricks/feed?limit=100'); setTricks(r.data || []); } catch (e) {} };
   const fetchMessages = async () => { try { const r = await api.get('/chat/messages'); setMessages(r.data || []); } catch (e) {} };
   const fetchReports = async () => { try { const r = await api.get('/admin/reports'); setReports(r.data || []); } catch (e) {} };
+  const fetchContentReports = async () => { try { const r = await api.get('/admin/content-reports'); setContentReports(r.data || []); } catch (e) {} };
 
   const refreshAll = () => {
     setLoading(true);
-    Promise.all([fetchStats(), fetchUsers(), fetchSpots(), fetchTricks(), fetchMessages(), fetchReports()])
+    Promise.all([fetchStats(), fetchUsers(), fetchSpots(), fetchTricks(), fetchMessages(), fetchReports(), fetchContentReports()])
       .finally(() => setLoading(false));
   };
 
@@ -105,10 +107,32 @@ function AdminPage() {
   const deleteTrick = (id, name) => setConfirm({
     title: `Delete "${name || 'this trick'}"?`, text: 'The clip is removed from the feed. This can\'t be undone.', cta: 'Delete',
     onConfirm: async () => {
-      try { await api.delete('/tricks/' + id); toast.success('Trick deleted'); fetchTricks(); fetchStats(); }
+      try { await api.delete('/admin/tricks/' + id); toast.success('Trick deleted'); fetchTricks(); fetchStats(); }
       catch (e) { toast.error(e.response?.data?.detail || 'Failed to delete trick'); }
     },
   });
+
+  const resolveContentReport = (reportId, action, label) => {
+    const run = async () => {
+      try {
+        await api.post(`/admin/content-reports/${reportId}/resolve`, { action });
+        toast.success(action === 'remove' ? 'Content removed' : 'Report dismissed');
+        refreshAll();
+      } catch (e) {
+        toast.error('Failed to resolve report');
+      }
+    };
+    if (action === 'remove') {
+      setConfirm({
+        title: `Remove reported ${label}?`,
+        text: 'This permanently deletes the reported content and resolves all open reports for it.',
+        cta: 'Remove',
+        onConfirm: run,
+      });
+    } else {
+      run();
+    }
+  };
 
   const hideMessage = async (id) => {
     try { await api.delete('/admin/messages/' + id); toast.success('Message hidden'); fetchMessages(); fetchStats(); fetchReports(); }
@@ -158,7 +182,7 @@ function AdminPage() {
     { key: 'spots', label: 'Spots', count: spots.length, icon: MapPin },
     { key: 'tricks', label: 'Tricks', count: tricks.length, icon: Video },
     { key: 'chat', label: 'Chat', count: messages.length, icon: MessageCircle },
-    { key: 'reports', label: 'Reports', count: reports.length, icon: AlertTriangle, alert: reports.length > 0 },
+    { key: 'reports', label: 'Reports', count: reports.length + contentReports.length, icon: AlertTriangle, alert: reports.length + contentReports.length > 0 },
   ];
 
   const statCards = stats ? [
@@ -316,7 +340,14 @@ function AdminPage() {
           {tricks.map((trick) => (
             <div key={trick.id} data-testid={`admin-trick-${trick.id}`} className={`${card} overflow-hidden`}>
               {trick.video_url && (
-                <video src={trick.video_url} className="w-full aspect-video object-cover bg-black" controls playsInline preload="metadata" />
+                <video
+                  src={trick.video_url + '#t=0.001'}
+                  className="w-full aspect-video object-cover bg-black"
+                  controls
+                  playsInline
+                  preload="auto"
+                  onLoadedMetadata={(e) => { try { e.target.currentTime = 0.001; } catch (_) {} }}
+                />
               )}
               <div className="p-4 flex items-start gap-3">
                 <div className="flex-1 min-w-0">
@@ -358,35 +389,81 @@ function AdminPage() {
       )}
 
       {tab === 'reports' && (
-        <div className="space-y-3">
-          {reports.length === 0 && <Empty icon={Shield} text="No reports, all clean" />}
-          {reports.map((r) => {
-            const msg = r.message;
-            return (
-              <div key={r.id} data-testid={`admin-report-${r.id}`} className="rounded-2xl border border-[#FF3366]/25 bg-[#FF3366]/5 p-4">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[#FF3366]/15 text-[#FF3366]">
-                    <AlertTriangle size={11} /> {r.reason || 'Report'}
-                  </span>
-                  <span className="text-xs text-neutral-500">by @{r.reporter_id} · {fmtDate(r.created_at)}</span>
-                </div>
-                {msg && (
-                  <div className="mt-3 rounded-xl bg-neutral-950 border border-neutral-800 p-3 flex items-center gap-3">
-                    <div className="flex-1 min-w-0">
-                      <span className="text-sm font-semibold text-white">@{msg.username}</span>
-                      <p className="text-sm text-neutral-400 break-words">{msg.content}</p>
-                      {msg.hidden && <span className="text-[11px] font-semibold text-[#FF3366]">Already hidden</span>}
+        <div className="space-y-4">
+          {reports.length === 0 && contentReports.length === 0 && <Empty icon={Shield} text="No reports, all clean" />}
+
+          {contentReports.length > 0 && (
+            <div className="space-y-3">
+              <h3 className="text-xs font-black uppercase tracking-widest text-neutral-400">Reported Spots & Clips ({contentReports.length})</h3>
+              {contentReports.map((r) => {
+                const c = r.content;
+                const title = c ? (c.trick_name || c.name || 'Untitled') : 'Deleted content';
+                return (
+                  <div key={r.id} data-testid={`admin-content-report-${r.id}`} className="rounded-2xl border border-[#FF3366]/25 bg-[#FF3366]/5 p-4 space-y-3">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[#FF3366]/15 text-[#FF3366] uppercase">
+                        <AlertTriangle size={11} /> {r.content_type} · {r.reason || 'Report'}
+                      </span>
+                      <span className="text-xs text-neutral-500">by @{r.reporter} · {fmtDate(r.created_at)}</span>
                     </div>
-                    {!msg.hidden && (
-                      <IconBtn onClick={() => hideMessage(msg.id)} label="Hide message" testId={`admin-report-hide-${r.id}`}>
-                        <EyeOff size={16} />
-                      </IconBtn>
+                    <div className="rounded-xl bg-neutral-950 border border-neutral-800 p-3 flex items-center justify-between gap-3">
+                      <div className="flex-1 min-w-0">
+                        <div className="text-sm font-semibold text-white truncate">{title}</div>
+                        {c && (
+                          <div className="text-xs text-neutral-500 mt-0.5">
+                            by @{c.user_id} {c.hidden ? '· Auto-hidden' : ''}
+                          </div>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <IconBtn onClick={() => resolveContentReport(r.id, 'dismiss', r.content_type)} label="Dismiss report" testId={`admin-content-dismiss-${r.id}`} danger={false}>
+                          <Check size={16} />
+                        </IconBtn>
+                        <IconBtn onClick={() => resolveContentReport(r.id, 'remove', r.content_type)} label="Remove content" testId={`admin-content-remove-${r.id}`}>
+                          <Trash2 size={16} />
+                        </IconBtn>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {reports.length > 0 && (
+            <div className="space-y-3">
+              {contentReports.length > 0 && (
+                <h3 className="text-xs font-black uppercase tracking-widest text-neutral-400">Chat Reports ({reports.length})</h3>
+              )}
+              {reports.map((r) => {
+                const msg = r.message;
+                return (
+                  <div key={r.id} data-testid={`admin-report-${r.id}`} className="rounded-2xl border border-[#FF3366]/25 bg-[#FF3366]/5 p-4">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[#FF3366]/15 text-[#FF3366]">
+                        <AlertTriangle size={11} /> {r.reason || 'Report'}
+                      </span>
+                      <span className="text-xs text-neutral-500">by @{r.reporter_id} · {fmtDate(r.created_at)}</span>
+                    </div>
+                    {msg && (
+                      <div className="mt-3 rounded-xl bg-neutral-950 border border-neutral-800 p-3 flex items-center gap-3">
+                        <div className="flex-1 min-w-0">
+                          <span className="text-sm font-semibold text-white">@{msg.username}</span>
+                          <p className="text-sm text-neutral-400 break-words">{msg.content}</p>
+                          {msg.hidden && <span className="text-[11px] font-semibold text-[#FF3366]">Already hidden</span>}
+                        </div>
+                        {!msg.hidden && (
+                          <IconBtn onClick={() => hideMessage(msg.id)} label="Hide message" testId={`admin-report-hide-${r.id}`}>
+                            <EyeOff size={16} />
+                          </IconBtn>
+                        )}
+                      </div>
                     )}
                   </div>
-                )}
-              </div>
-            );
-          })}
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 
