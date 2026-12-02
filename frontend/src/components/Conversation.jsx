@@ -60,10 +60,13 @@ export default function Conversation({ currentUsername }) {
   };
 
   return (
-    <div className="fixed left-0 right-0 lg:left-64 tight-0 z-[9999] bg-black flex flex-col selection:bg-[#D2FF00] selection:text-black" style={{ top: vp.top, height: vp.height }}>
-      {/* Immersive Social Chat Room Titlebar Header */}
-      <header className="flex items-center gap-3 px-4 py-3 bg-neutral-950/80 backdrop-blur-md border-b border-neutral-900 shrink-0">
-        <button onClick={() => navigate("/messages")} className="p-1 text-neutral-400 active:scale-90 transition-transform">
+    <div className="fixed left-0 right-0 lg:left-64 z-[9999] bg-[#09090b] text-white flex flex-col selection:bg-[#D2FF00] selection:text-black" style={{ top: vp.top, height: vp.height }}>
+      {/* Header */}
+      <header
+        className="flex items-center gap-3 px-4 py-3 bg-[#09090b] border-b border-neutral-900 shrink-0"
+        style={{ paddingTop: 'calc(env(safe-area-inset-top) + 12px)' }}
+      >
+        <button onClick={() => navigate("/messages")} className="p-1 text-neutral-400 hover:text-white active:scale-90 transition-transform">
           <ArrowLeft size={20} />
         </button>
         <div className="flex-1 min-w-0">
@@ -72,14 +75,14 @@ export default function Conversation({ currentUsername }) {
               @{other}
             </button>
           ) : (
-            <span className="font-black text-sm text-white tracking-widest uppercase">Chat Terminal</span>
+            <span className="font-black text-sm text-white tracking-widest uppercase">Chat</span>
           )}
         </div>
         <span className="w-2 h-2 rounded-full bg-[#D2FF00] animate-pulse shadow-[0_0_8px_#D2FF00]" />
       </header>
 
-      {/* Message History Scroller Feed Layout Container */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-gradient-to-b from-black via-zinc-950 to-black">
+      {/* Message History */}
+      <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-[#09090b]">
         {messages.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-20 text-center select-none">
             <span className="text-xl mb-1">🛹</span>
@@ -104,8 +107,11 @@ export default function Conversation({ currentUsername }) {
         <div ref={bottomRef} />
       </div>
 
-      {/* Minimalist Message Box Interface Dock */}
-      <div className="flex items-center gap-2 p-3 bg-black border-t border-neutral-900 shrink-0 pb-safe">
+      {/* Input Dock */}
+      <div
+        className="flex items-center gap-2 p-3 bg-[#09090b] border-t border-neutral-900 shrink-0"
+        style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + 12px)' }}
+      >
         <div className="relative flex-1 flex items-center">
           <input 
             value={text} 
@@ -113,12 +119,12 @@ export default function Conversation({ currentUsername }) {
             onKeyDown={(e) => e.key === "Enter" && send()}
             onFocus={() => setTimeout(() => bottomRef.current?.scrollIntoView(), 300)}
             placeholder="Drop a note..."
-            className="w-full h-10 pl-4 pr-10 bg-neutral-950 border border-neutral-900 rounded-xl text-sm text-white placeholder-neutral-600 focus:border-[#D2FF00]/30 focus:outline-none transition-colors" 
+            className="w-full h-11 pl-4 pr-11 bg-neutral-900/70 border border-neutral-800 rounded-xl text-sm text-white placeholder-neutral-500 focus:border-[#D2FF00]/50 focus:outline-none transition-colors" 
           />
           <button 
             onClick={send} 
             disabled={!text.trim()}
-            className="absolute right-2 w-7 h-7 bg-[#D2FF00] disabled:bg-neutral-900 text-black disabled:text-neutral-600 rounded-lg flex items-center justify-center transition-all active:scale-90"
+            className="absolute right-2 w-7 h-7 bg-[#D2FF00] disabled:bg-neutral-800 text-black disabled:text-neutral-500 rounded-lg flex items-center justify-center transition-all active:scale-90"
           >
             <Send size={12} className="stroke-[2.5]" />
           </button>
