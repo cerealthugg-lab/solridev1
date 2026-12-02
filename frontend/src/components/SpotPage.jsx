@@ -77,75 +77,86 @@ export default function SpotPage({ currentUser }) {
   }
 
   return (
-    <div className="max-w-2xl mx-auto pb-16 space-y-5" style={{ paddingTop: 'env(safe-area-inset-top)' }}>
-      {/* Top Bar */}
-      <div className="flex items-center justify-between">
-        <button onClick={() => navigate(-1)} className="w-10 h-10 rounded-full bg-neutral-900 border border-neutral-800 flex items-center justify-center text-white">
-          <ArrowLeft size={18} />
+    <div className="w-full max-w-md lg:max-w-2xl mx-auto bg-[#09090b] text-white min-h-screen pb-16">
+      {/* Monolithic Sticky Header */}
+      <div
+        className="sticky top-0 z-30 flex items-center justify-between px-4 pb-3 bg-[#09090b]/95 backdrop-blur-md border-b border-neutral-900"
+        style={{ paddingTop: 'calc(env(safe-area-inset-top) + 12px)' }}
+      >
+        <button onClick={() => navigate(-1)} className="w-9 h-9 rounded-full bg-neutral-900 border border-neutral-800 flex items-center justify-center text-white active:scale-90 transition-transform">
+          <ArrowLeft size={17} />
         </button>
-        <button onClick={handleShare} className="px-3.5 h-9 rounded-full bg-neutral-900 border border-neutral-800 text-xs font-bold text-neutral-300 flex items-center gap-1.5">
-          <Share2 size={14} /> Share
+        <span className="text-xs font-black uppercase tracking-widest text-neutral-400 truncate px-3">
+          {spot.name}
+        </span>
+        <button onClick={handleShare} className="w-9 h-9 rounded-full bg-neutral-900 border border-neutral-800 text-neutral-300 hover:text-white flex items-center justify-center active:scale-90 transition-transform" aria-label="Share spot">
+          <Share2 size={15} />
         </button>
       </div>
 
-      {/* Spot Hero Card */}
-      <div className="bg-neutral-950 border border-neutral-800 rounded-3xl overflow-hidden">
-        {spot.photos?.length > 0 && (
-          <div className="flex overflow-x-auto gap-2 snap-x p-3 pb-0">
-            {spot.photos.map((p, i) => (
-              <img key={i} src={p} alt={spot.name} className="w-72 h-56 object-cover rounded-2xl shrink-0 snap-center" />
-            ))}
+      {/* Edge-to-Edge Spot Photo Strip */}
+      {spot.photos?.length > 0 && (
+        <div className="flex overflow-x-auto gap-1 snap-x bg-black border-b border-neutral-900">
+          {spot.photos.map((p, i) => (
+            <img
+              key={i}
+              src={p}
+              alt={spot.name}
+              className={`${spot.photos.length === 1 ? 'w-full' : 'w-80'} h-64 object-cover shrink-0 snap-center`}
+            />
+          ))}
+        </div>
+      )}
+
+      {/* Monolithic Spot Info Section */}
+      <div className="px-4 py-5 space-y-4 border-b border-neutral-900">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <span className="text-[10px] font-black uppercase tracking-widest px-2.5 py-0.5 rounded-full bg-[#D2FF00]/15 text-[#D2FF00]">
+              {spot.spot_type}
+            </span>
+            <h1 className="text-2xl font-black text-white mt-2 tracking-tight">{spot.name}</h1>
+            <p className="text-xs text-neutral-500 mt-1">
+              Pinned by <Link to={`/skater/${spot.user_id}`} className="text-[#D2FF00] font-semibold">@{spot.user_id}</Link>
+            </p>
+          </div>
+          <div className="text-right shrink-0">
+            <div className="text-2xl font-black text-white">{tricks.length}</div>
+            <div className="text-[10px] uppercase tracking-wider text-neutral-500 font-bold">Clips</div>
+          </div>
+        </div>
+
+        {spot.description && <p className="text-sm text-neutral-300 leading-relaxed">{spot.description}</p>}
+
+        {topClip && (topClip.tips_received || 0) > 0 && (
+          <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-[#D2FF00]/10 border border-[#D2FF00]/25 text-xs">
+            <Trophy size={14} className="text-[#D2FF00] shrink-0" />
+            <span className="text-neutral-300 truncate">
+              King of the spot: <strong className="text-white">{topClip.trick_name}</strong> by <span className="text-[#D2FF00]">@{topClip.user_id}</span> ({topClip.tips_received} DFQ)
+            </span>
           </div>
         )}
-        <div className="p-5 space-y-4">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <span className="text-[10px] font-black uppercase tracking-widest px-2.5 py-0.5 rounded-full bg-[#D2FF00]/15 text-[#D2FF00]">
-                {spot.spot_type}
-              </span>
-              <h1 className="text-2xl font-black text-white mt-2">{spot.name}</h1>
-              <p className="text-xs text-neutral-500 mt-1">
-                Added by <Link to={`/skater/${spot.user_id}`} className="text-[#D2FF00] font-semibold">@{spot.user_id}</Link>
-              </p>
-            </div>
-            <div className="text-right shrink-0">
-              <div className="text-xl font-black text-white">{tricks.length}</div>
-              <div className="text-[10px] uppercase tracking-wider text-neutral-500 font-bold">Clips</div>
-            </div>
-          </div>
 
-          {spot.description && <p className="text-sm text-neutral-300 leading-relaxed">{spot.description}</p>}
-
-          {topClip && (topClip.tips_received || 0) > 0 && (
-            <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-[#D2FF00]/10 border border-[#D2FF00]/25 text-xs">
-              <Trophy size={14} className="text-[#D2FF00] shrink-0" />
-              <span className="text-neutral-300 truncate">
-                Top clip: <strong className="text-white">{topClip.trick_name}</strong> by <span className="text-[#D2FF00]">@{topClip.user_id}</span> ({topClip.tips_received} DFQ)
-              </span>
-            </div>
-          )}
-
-          <div className="flex gap-2">
-            <button
-              onClick={() => setUploadOpen(true)}
-              className="flex-1 h-11 rounded-full bg-[#D2FF00] text-black text-xs font-black uppercase tracking-wider flex items-center justify-center gap-1.5"
-            >
-              <Video size={14} /> Land a Trick · +5 DFQ
-            </button>
-            <button
-              onClick={() => window.open(`https://www.google.com/maps/dir/?api=1&destination=${spot.lat},${spot.lng}`, '_blank')}
-              className="px-4 h-11 rounded-full bg-neutral-900 border border-neutral-800 text-white text-xs font-bold flex items-center gap-1.5"
-            >
-              <Navigation size={14} className="text-[#D2FF00]" /> Go
-            </button>
-          </div>
+        <div className="flex gap-2">
+          <button
+            onClick={() => setUploadOpen(true)}
+            className="flex-1 h-11 rounded-full bg-[#D2FF00] text-black text-xs font-black uppercase tracking-wider flex items-center justify-center gap-1.5 active:scale-[0.98] transition-transform"
+          >
+            <Video size={14} /> Post Clip Here · +5 DFQ
+          </button>
+          <button
+            onClick={() => window.open(`https://www.google.com/maps/dir/?api=1&destination=${spot.lat},${spot.lng}`, '_blank')}
+            className="px-4 h-11 rounded-full bg-neutral-900 border border-neutral-800 text-white text-xs font-bold flex items-center gap-1.5"
+          >
+            <Navigation size={14} className="text-[#D2FF00]" /> Go
+          </button>
         </div>
       </div>
 
-      {/* Clips Sort Switch */}
-      <div className="flex items-center justify-between px-1">
-        <h2 className="text-sm font-black uppercase tracking-wider text-white flex items-center gap-1.5">
-          <MapPin size={14} className="text-[#D2FF00]" /> All Landed Clips
+      {/* Monolithic Clips Tab Bar */}
+      <div className="flex items-center justify-between px-4 py-3 border-b border-neutral-900">
+        <h2 className="text-xs font-black uppercase tracking-widest text-neutral-300 flex items-center gap-1.5">
+          <MapPin size={13} className="text-[#D2FF00]" /> Landed Clips
         </h2>
         <div className="flex bg-neutral-900 p-1 rounded-full border border-neutral-800">
           <button onClick={() => setSort('fresh')} className={`px-3 h-7 rounded-full text-[11px] font-black uppercase flex items-center gap-1 ${sort === 'fresh' ? 'bg-[#D2FF00] text-black' : 'text-neutral-400'}`}>
@@ -157,24 +168,24 @@ export default function SpotPage({ currentUser }) {
         </div>
       </div>
 
+      {/* Edge-to-Edge Continuous Clips Feed */}
       {sortedTricks.length === 0 ? (
-        <div className="p-10 rounded-2xl border border-dashed border-neutral-800 text-center text-sm text-neutral-500">
+        <div className="p-12 text-center text-sm text-neutral-500">
           No clips landed here yet. Be the first!
         </div>
       ) : (
-        <div className="space-y-4">
+        <div>
           {sortedTricks.map((t) => (
-            <div key={t.id} className="rounded-2xl border border-neutral-800/80 overflow-hidden bg-neutral-950">
-              <TrickCard
-                trick={t}
-                currentUsername={currentUser?.username}
-                tippedByMe={tippedIds.has(t.id)}
-                savedByMe={savedIds.has(t.id)}
-                onTipped={(id) => setTippedIds((p) => new Set(p).add(id))}
-                onSaved={(id, s) => setSavedIds((p) => { const n = new Set(p); s ? n.add(id) : n.delete(id); return n; })}
-                onDeleted={(id) => setTricks((p) => p.filter((x) => x.id !== id))}
-              />
-            </div>
+            <TrickCard
+              key={t.id}
+              trick={t}
+              currentUsername={currentUser?.username}
+              tippedByMe={tippedIds.has(t.id)}
+              savedByMe={savedIds.has(t.id)}
+              onTipped={(id) => setTippedIds((p) => new Set(p).add(id))}
+              onSaved={(id, s) => setSavedIds((p) => { const n = new Set(p); s ? n.add(id) : n.delete(id); return n; })}
+              onDeleted={(id) => setTricks((p) => p.filter((x) => x.id !== id))}
+            />
           ))}
         </div>
       )}

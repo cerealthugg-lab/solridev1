@@ -142,9 +142,9 @@ export default function TricksFeed({ currentUser }) {
           </p>
         </div>
       ) : (
-        <div data-testid="tricks-feed-list" className="px-3 sm:px-0 pt-4 space-y-4">
+        <div data-testid="tricks-feed-list" className="sm:pt-3 sm:space-y-4">
           {tricks.map((t, i) => (
-            <div key={t.id} className="rounded-2xl border border-neutral-800/80 overflow-hidden bg-neutral-950 shadow-lg">
+            <div key={t.id} className="sm:rounded-2xl sm:border sm:border-neutral-800/80 overflow-hidden bg-[#09090b]">
               <TrickCard
                 trick={t}
                 currentUsername={currentUser?.username}

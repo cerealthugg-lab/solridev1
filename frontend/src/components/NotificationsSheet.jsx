@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import axios from 'axios';
 import { Bell, X, Flame, MessageCircle, MapPin, Send } from 'lucide-react';
@@ -63,14 +64,15 @@ export function NotificationBellButton() {
         )}
       </button>
 
-      {open && (
+      {open && createPortal(
         <div className="fixed inset-0 z-[10000] bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center sm:px-4" onClick={() => setOpen(false)}>
           <div
-            className="w-full max-w-md bg-[#09090b] border border-neutral-800 rounded-t-3xl sm:rounded-3xl max-h-[80vh] flex flex-col overflow-hidden"
-            style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
+            className="w-full max-w-md bg-[#09090b] border border-neutral-800 rounded-t-3xl sm:rounded-3xl max-h-[82vh] flex flex-col overflow-hidden shadow-2xl"
+            style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + 8px)' }}
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between p-4 border-b border-neutral-900">
+            <div className="mx-auto w-10 h-1 rounded-full bg-neutral-800 mt-3 sm:hidden shrink-0" />
+            <div className="flex items-center justify-between p-4 border-b border-neutral-900 shrink-0">
               <h3 className="text-sm font-black uppercase tracking-wider text-white flex items-center gap-2">
                 <Bell size={16} className="text-[#D2FF00]" /> Activity
               </h3>
@@ -78,7 +80,7 @@ export function NotificationBellButton() {
                 <X size={16} />
               </button>
             </div>
-            <div className="overflow-y-auto divide-y divide-neutral-900">
+            <div className="overflow-y-auto divide-y divide-neutral-900 flex-1">
               {items.length === 0 ? (
                 <div className="p-10 text-center text-xs text-neutral-500">No activity yet.</div>
               ) : items.map((n) => (
@@ -100,7 +102,8 @@ export function NotificationBellButton() {
               ))}
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </>
   );
