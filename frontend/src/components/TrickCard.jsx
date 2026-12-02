@@ -140,12 +140,12 @@ function TrickCard({ trick, currentUsername, tippedByMe, savedByMe, onTipped, on
             <Link to={currentUsername === trick.user_id ? '/profile' : `/skater/${trick.user_id}`} data-testid={`trick-user-${trick.id}`} className="block text-sm font-bold text-white truncate">
               {trick.user_id}
             </Link>
-            {trick.spot_id && !trick.spot_removed ? (
-              <Link to={`/spots?focus=${trick.spot_id}`} data-testid={`trick-spot-${trick.id}`} className="flex items-center gap-1 text-[11px] text-[#D2FF00] truncate">
+              {trick.spot_id && !trick.spot_removed ? (
+              <Link to={`/spots/${trick.spot_id}`} data-testid={`trick-spot-${trick.id}`} className="flex items-center gap-1 text-[11px] text-[#D2FF00] truncate hover:underline">
                 <MapPin size={10} className="shrink-0" /> <span className="truncate">{trick.spot_name || 'Unknown spot'}</span>
               </Link>
             ) : (
-              <span className="text-[11px] text-neutral-500">{trick.spot_name || 'Spot removed'}</span>
+              <span className="text-[11px] text-neutral-500">{trick.spot_name || 'Street / Freestyle'}</span>
             )}
           </div>
         </div>

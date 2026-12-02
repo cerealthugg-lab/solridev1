@@ -17,6 +17,7 @@ import confetti from 'canvas-confetti';
 import TricksFeed from './components/TricksFeed';
 import MyProfile from "./components/MyProfile";
 import SkaterProfile from './components/SkaterProfile';
+import { NotificationBellButton } from './components/NotificationsSheet';
 
 // Lazy-loaded pages: only downloaded when the user actually navigates to them!
 const SpotsMapPage = lazy(() => import('./components/SpotsMapPage'));
@@ -25,7 +26,7 @@ const DirectMessages = lazy(() => import("./components/DirectMessages"));
 const Conversation = lazy(() => import("./components/Conversation"));
 const AdminPage = lazy(() => import('./components/AdminPage'));
 const LegalPage = lazy(() => import('./components/LegalPage'));
-
+const SpotPage = lazy(() => import('./components/SpotPage'));
 // Fix Leaflet marker icons
 delete L.Icon.Default.prototype._getIconUrl;
 L.Icon.Default.mergeOptions({
@@ -735,18 +736,22 @@ const Dashboard = () => {
       <div className="flex items-center justify-between pt-2">
         <div className="min-w-0">
          
-         {/* <p className="text-xs text-neutral-500">Welcome back</p>*/}
+         
+{/* <p className="text-xs text-neutral-500">Welcome back</p>*/}
           <h1 className="text-2xl font-black tracking-tight text-white truncate">@{user.username}</h1>
         </div>
-        <Link to="/profile" data-testid="dashboard-avatar-link" className="shrink-0">
-          {user.photo_url ? (
-            <img src={user.photo_url} alt={user.username} className="w-11 h-11 rounded-full object-cover ring-2 ring-[#D2FF00]/60 ring-offset-2 ring-offset-[#09090b]" />
-          ) : (
-            <div className="w-11 h-11 rounded-full bg-neutral-900 ring-2 ring-[#D2FF00]/60 ring-offset-2 ring-offset-[#09090b] flex items-center justify-center text-lg font-black text-[#D2FF00]">
-              {user.username?.[0]?.toUpperCase()}
-            </div>
-          )}
-        </Link>
+        <div className="flex items-center gap-2.5 shrink-0">
+          <NotificationBellButton />
+          <Link to="/profile" data-testid="dashboard-avatar-link" className="shrink-0">
+            {user.photo_url ? (
+              <img src={user.photo_url} alt={user.username} className="w-11 h-11 rounded-full object-cover ring-2 ring-[#D2FF00]/60 ring-offset-2 ring-offset-[#09090b]" />
+            ) : (
+              <div className="w-11 h-11 rounded-full bg-neutral-900 ring-2 ring-[#D2FF00]/60 ring-offset-2 ring-offset-[#09090b] flex items-center justify-center text-lg font-black text-[#D2FF00]">
+                {user.username?.[0]?.toUpperCase()}
+              </div>
+            )}
+          </Link>
+        </div>
       </div>
 
       {/* Balance card */}
@@ -1387,6 +1392,11 @@ const SpotsMapWrapper = () => {
   return <SpotsMapPage currentUser={user} />;
 };
 
+const SpotPageWrapper = () => {
+  const { user } = useAuth();
+  return <SpotPage currentUser={user} />;
+};
+
 const AdminWrapper = () => {
   const { user } = useAuth();
   return <AdminPage currentUser={user} />;
@@ -1431,6 +1441,7 @@ function App() {
             }>
               <Routes>
                     <Route path="/spots" element={<PrivateRoute><SpotsMapWrapper /></PrivateRoute>} />
+                    <Route path="/spots/:spotId" element={<PrivateRoute><SpotPageWrapper /></PrivateRoute>} />
                     <Route path="/chat" element={<PrivateRoute><ChatWrapper /></PrivateRoute>} />
                     <Route path="/welcome" element={<Welcome />} /> 
                     <Route path="/auth" element={<AuthPage />} />

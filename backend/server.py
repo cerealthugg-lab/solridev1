@@ -929,6 +929,13 @@ async def get_spots():
     except Exception:
         return []
 
+@api.get("/spots/{spot_id}")
+async def get_spot_detail(spot_id: str):
+    res = supabase.table('spots').select('*').eq('id', spot_id).execute()
+    if not res.data:
+        raise HTTPException(404, "Spot not found")
+    return res.data[0]        
+
 @api.delete("/spots/{spot_id}")
 async def delete_spot(spot_id: str, current_user: dict = Depends(get_current_user)):
     result = supabase.table('spots').select('user_id').eq('id', spot_id).execute()
@@ -1034,6 +1041,7 @@ async def presence_count(current_user: dict = Depends(get_current_user)):
     
     # --- Tricks (short skate clips tied to a spot) ---
 TRICK_REWARD = 5.0            # DFQ granted on trick upload
+TRICK_FREESTYLE_REWARD = 2.0  # DFQ granted on trick upload without spot
 TIP_AMOUNT = 1.0              # DFQ tipped per tap
 DAILY_TRICK_LIMIT = 5         # max tricks per user per 24h
 MAX_VIDEO_BYTES = 50 * 1024 * 1024  # 50 MB safety cap
@@ -1119,6 +1127,7 @@ async def tricks_feed(limit: int = 20, offset: int = 0):
         user_map = {u['username']: u.get('photo_url') for u in (urs.data or [])}
     for t in tricks:
         t['user_photo_url'] = user_map.get(t.get('user_id'))
+
     
 
     # Attach spot name for each trick (single roundtrip)
@@ -1127,15 +1136,19 @@ async def tricks_feed(limit: int = 20, offset: int = 0):
     if spot_ids:
         srs = supabase.table('spots').select('id, name').in_('id', spot_ids).execute()
         spot_map = {s['id']: s['name'] for s in (srs.data or [])}
+        # In tricks_feed (replace lines 1130-1139):
     for t in tricks:
-        live_name = spot_map.get(t.get('spot_id'))
-        if live_name:
-            t['spot_name'] = live_name
+        if not t.get('spot_id'):
             t['spot_removed'] = False
+            t['spot_name'] = t.get('spot_name') or 'Street / Freestyle'
         else:
-            # spot deleted — use the snapshot saved at upload
-            t['spot_removed'] = True
-            t['spot_name'] = t.get('spot_name') or 'Unknown spot'
+            live_name = spot_map.get(t.get('spot_id'))
+            if live_name:
+                t['spot_name'] = live_name
+                t['spot_removed'] = False
+            else:
+                t['spot_removed'] = True
+                t['spot_name'] = t.get('spot_name') or 'Unknown spot'
 
     return _attach_comment_counts(tricks)
 
@@ -1150,11 +1163,20 @@ async def my_tipped_tricks(current_user: dict = Depends(get_current_user)):
 
 
 @api.get("/tricks/spot/{spot_id}")
-async def tricks_at_spot(spot_id: str):
+async def tricks_at_spot(spot_id: str, current_user: Optional[dict] = Depends(get_optional_user)):
     res = supabase.table('tricks').select('*').eq(
         'spot_id', spot_id
     ).order('created_at', desc=True).execute()
-    return res.data or []
+    blocked = _blocked_set(current_user['username'] if current_user else None)
+    tricks = _visible(res.data or [], blocked)
+    unames = list({t['user_id'] for t in tricks if t.get('user_id')})
+    user_map = {}
+    if unames:
+        urs = supabase.table('users').select('username, photo_url').in_('username', unames).execute()
+        user_map = {u['username']: u.get('photo_url') for u in (urs.data or [])}
+    for t in tricks:
+        t['user_photo_url'] = user_map.get(t.get('user_id'))
+    return _attach_comment_counts(_attach_spot_names(tricks), blocked)
 
 
 @api.get("/tricks/user/{username}")
@@ -1187,47 +1209,41 @@ async def tricks_by_user(username: str):
 async def create_trick(
     trick_name: str = Form(...),
     caption: str = Form(""),
-    spot_id: str = Form(...),
-    tagged_users: str = Form(""),        # comma-separated usernames
+    spot_id: Optional[str] = Form(None),
+    tagged_users: str = Form(""),
     duration_seconds: float = Form(...),
-    crop_x: int = Form(50),              # 0-100, square framing on longer axis
+    crop_x: int = Form(50),
     crop_y: int = Form(50),
     video: UploadFile = File(...),
     current_user: dict = Depends(get_current_user),
 ):
-    
-    # Validate basics
     trick_name = trick_name.strip()[:60]
     if not trick_name:
         raise HTTPException(400, "Trick name required")
     if duration_seconds < MIN_TRICK_SECONDS or duration_seconds > MAX_TRICK_SECONDS:
         raise HTTPException(400, f"Video must be {MIN_TRICK_SECONDS}-{MAX_TRICK_SECONDS} seconds")
 
-    # Daily limit
     cutoff = (datetime.now(timezone.utc) - timedelta(hours=24)).isoformat()
     recent = supabase.table('tricks').select('id', count='exact').eq(
         'user_id', current_user['username']
     ).gte('created_at', cutoff).execute()
     if (recent.count or 0) >= DAILY_TRICK_LIMIT:
-        raise HTTPException(
-            429,
-            f"Daily limit reached ({DAILY_TRICK_LIMIT} tricks/24h). Come back tomorrow."
-        )
+        raise HTTPException(429, f"Daily limit reached ({DAILY_TRICK_LIMIT} tricks/24h). Come back tomorrow.")
 
-    # Confirm spot exists
-    spot_res = supabase.table('spots').select('id').eq('id', spot_id).execute()
-    if not spot_res.data:
-        raise HTTPException(404, "Spot not found")
+    clean_spot_id = (spot_id or '').strip() or None
+    spot_info = {}
+    if clean_spot_id:
+        spot_res = supabase.table('spots').select('id, name, lat, lng').eq('id', clean_spot_id).execute()
+        if not spot_res.data:
+            raise HTTPException(404, "Spot not found")
+        spot_info = spot_res.data[0]
 
-    # Read + size check
     video_bytes = await video.read()
     if len(video_bytes) > MAX_VIDEO_BYTES:
         raise HTTPException(400, f"Video too big (max {MAX_VIDEO_BYTES // (1024*1024)}MB)")
     if len(video_bytes) < 1024:
         raise HTTPException(400, "Video is empty or corrupt")
 
-        
-    # --- Transcode to browser-safe H.264/AAC MP4 (also square-crops) ---
     try:
         video_bytes = transcode_to_mp4_h264(video_bytes, crop_x=crop_x, crop_y=crop_y)
     except HTTPException:
@@ -1238,13 +1254,10 @@ async def create_trick(
     if len(video_bytes) < 1024:
         raise HTTPException(400, "Video is empty after conversion")
 
-    ext = 'mp4'
-    content_type = 'video/mp4'
-
-    video_key = f"{current_user['username']}/{uuid.uuid4().hex}.{ext}"
+    video_key = f"{current_user['username']}/{uuid.uuid4().hex}.mp4"
     try:
         supabase.storage.from_("tricks").upload(
-            video_key, video_bytes, {"content-type": content_type},
+            video_key, video_bytes, {"content-type": "video/mp4"},
         )
     except Exception as e:
         raise HTTPException(500, f"Upload failed: {e}")
@@ -1256,13 +1269,12 @@ async def create_trick(
         existing = supabase.table('users').select('username').in_('username', tag_list).execute()
         tag_list = [u['username'] for u in (existing.data or [])]
 
-    spot_row = supabase.table('spots').select('name, lat, lng').eq('id', spot_id).execute()
-    spot_info = spot_row.data[0] if spot_row.data else {}
+    reward = TRICK_REWARD if clean_spot_id else TRICK_FREESTYLE_REWARD
     trick_id = str(uuid.uuid4())
     trick_data = {
         'id': trick_id,
         'user_id': current_user['username'],
-        'spot_id': spot_id,
+        'spot_id': clean_spot_id,
         'trick_name': trick_name,
         'caption': (caption or '').strip()[:280] or None,
         'video_url': video_url,
@@ -1270,14 +1282,14 @@ async def create_trick(
         'tagged_users': tag_list,
         'tips_received': 0,
         'created_at': datetime.now(timezone.utc).isoformat(),
-        'spot_name': spot_info.get('name'),
+        'spot_name': spot_info.get('name') or 'Street / Freestyle',
         'spot_lat': spot_info.get('lat'),
         'spot_lng': spot_info.get('lng'),
-        'spot_status': 'active',
+        'spot_status': 'active' if clean_spot_id else 'none',
     }
     supabase.table('tricks').insert(trick_data).execute()
 
-    new_balance = (current_user.get('wallet_balance') or 0) + TRICK_REWARD
+    new_balance = (current_user.get('wallet_balance') or 0) + reward
     supabase.table('users').update({'wallet_balance': new_balance}).eq(
         'username', current_user['username']
     ).execute()
@@ -1285,12 +1297,12 @@ async def create_trick(
         'id': str(uuid.uuid4()),
         'sender_id': 'SOLRIDE_TRICKS',
         'receiver_id': current_user['username'],
-        'amount': TRICK_REWARD,
+        'amount': reward,
         'timestamp': datetime.now(timezone.utc).isoformat(),
         'type': 'trick_reward',
     }).execute()
 
-    return {"trick": trick_data, "earned": TRICK_REWARD, "new_balance": new_balance}
+    return {"trick": trick_data, "earned": reward, "new_balance": new_balance}
 
 @api.post("/tricks/{trick_id}/tip")
 async def tip_trick(trick_id: str, current_user: dict = Depends(get_current_user)):
@@ -1388,8 +1400,12 @@ def _attach_spot_names(tricks):
         srs = supabase.table('spots').select('id, name').in_('id', spot_ids).execute()
         names = {s['id']: s['name'] for s in (srs.data or [])}
     for t in tricks:
-        t['spot_removed'] = t.get('spot_id') not in names
-        t['spot_name'] = names.get(t.get('spot_id')) or t.get('spot_name') or 'Unknown spot'
+        if not t.get('spot_id'):
+            t['spot_removed'] = False
+            t['spot_name'] = t.get('spot_name') or 'Street / Freestyle'
+        else:
+            t['spot_removed'] = t.get('spot_id') not in names
+            t['spot_name'] = names.get(t.get('spot_id')) or t.get('spot_name') or 'Unknown spot'
     return tricks
 
 
@@ -1945,6 +1961,82 @@ async def admin_resolve_content_report(report_id: str, data: ResolveReport, admi
         .eq('content_id', r['content_id']).execute()
     return {"ok": True}
        
+@api.get("/notifications")
+async def get_notifications(current_user: dict = Depends(get_current_user)):
+    me = current_user['username'].lower()
+    items = []
+
+    my_tricks_res = _safe(lambda: supabase.table('tricks').select('id, trick_name').eq('user_id', me).execute())
+    my_tricks = {t['id']: t.get('trick_name') or 'your trick' for t in ((my_tricks_res and my_tricks_res.data) or [])}
+    my_trick_ids = list(my_tricks.keys())
+
+    if my_trick_ids:
+        tips_res = _safe(lambda: supabase.table('trick_tips').select('id, trick_id, tipper_id, amount, created_at')
+            .in_('trick_id', my_trick_ids).order('created_at', desc=True).limit(20).execute())
+        for tip in ((tips_res and tips_res.data) or []):
+            if tip.get('tipper_id') == me:
+                continue
+            items.append({
+                'id': f"tip-{tip['id']}",
+                'type': 'hype',
+                'actor': tip.get('tipper_id'),
+                'text': f"hyped your {my_tricks.get(tip.get('trick_id'), 'trick')} (+{int(tip.get('amount') or 1)} DFQ)",
+                'link': '/tricks',
+                'created_at': tip.get('created_at'),
+            })
+
+        comm_res = _safe(lambda: supabase.table('trick_comments').select('id, trick_id, username, content, created_at')
+            .in_('trick_id', my_trick_ids).order('created_at', desc=True).limit(20).execute())
+        for c in ((comm_res and comm_res.data) or []):
+            if c.get('username') == me:
+                continue
+            snippet = (c.get('content') or '')[:45]
+            items.append({
+                'id': f"comment-{c['id']}",
+                'type': 'comment',
+                'actor': c.get('username'),
+                'text': f"commented on {my_tricks.get(c.get('trick_id'), 'your trick')}: \"{snippet}\"",
+                'link': '/tricks',
+                'created_at': c.get('created_at'),
+            })
+
+    my_spots_res = _safe(lambda: supabase.table('spots').select('id, name').eq('user_id', me).execute())
+    my_spots = {s['id']: s.get('name') or 'your spot' for s in ((my_spots_res and my_spots_res.data) or [])}
+    my_spot_ids = list(my_spots.keys())
+    if my_spot_ids:
+        spot_tricks_res = _safe(lambda: supabase.table('tricks').select('id, user_id, trick_name, spot_id, created_at')
+            .in_('spot_id', my_spot_ids).order('created_at', desc=True).limit(20).execute())
+        for st in ((spot_tricks_res and spot_tricks_res.data) or []):
+            if st.get('user_id') == me:
+                continue
+            items.append({
+                'id': f"spot-trick-{st['id']}",
+                'type': 'spot_trick',
+                'actor': st.get('user_id'),
+                'text': f"landed {st.get('trick_name')} at {my_spots.get(st.get('spot_id'), 'your spot')}",
+                'link': f"/spots/{st.get('spot_id')}",
+                'created_at': st.get('created_at'),
+            })
+
+    conv_res = _safe(lambda: supabase.table('conversations').select('id, user_lo, user_hi')
+        .or_(f"user_lo.eq.{me},user_hi.eq.{me}").execute())
+    cids = [c['id'] for c in ((conv_res and conv_res.data) or [])]
+    if cids:
+        dm_res = _safe(lambda: supabase.table('dm_messages').select('id, conversation_id, sender_id, body, read_at, created_at')
+            .in_('conversation_id', cids).neq('sender_id', me).order('created_at', desc=True).limit(15).execute())
+        for dm in ((dm_res and dm_res.data) or []):
+            items.append({
+                'id': f"dm-{dm['id']}",
+                'type': 'dm',
+                'actor': dm.get('sender_id'),
+                'text': f"sent a message: \"{(dm.get('body') or '')[:45]}\"",
+                'link': f"/messages/{dm.get('conversation_id')}",
+                'created_at': dm.get('created_at'),
+                'unread': dm.get('read_at') is None,
+            })
+
+    items.sort(key=lambda x: x.get('created_at') or '', reverse=True)
+    return items[:40]
 
     # Everything under this line is unvisible to an app.
 app.include_router(api)

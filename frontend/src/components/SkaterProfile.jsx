@@ -4,7 +4,7 @@ import axios from 'axios';
 import { ArrowLeft, Play, MapPin, Trash2, Coins, Sparkles, Award, Flame } from 'lucide-react';
 import { toast } from 'sonner';
 import TrickCard from './TrickCard';
-import SLSProCardModal, { calculateSkaterLevel } from './SLSProCardModal';
+import SLSProCardModal, { calculateSkaterLevel } from './SolrideProCardModal';
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 const authHdr = () => ({ headers: { Authorization: `Bearer ${localStorage.getItem("token")}` } });
@@ -123,7 +123,7 @@ export default function SkaterProfile() {
                 </span>
               </div>
               <span className="text-[10px] font-bold text-[#D2FF00] flex items-center gap-1 shrink-0 group-hover:translate-x-0.5 transition-transform">
-                <Sparkles size={11} /> SLS Card →
+                <Sparkles size={11} /> Pro Card →
               </span>
             </div>
 

@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { LogOut, Pencil, Camera, MessageCircle, AlertCircle, MapPin, Settings, Shield, FileText, X, Trash2, Sparkles, Award, Flame } from "lucide-react";
 import FeedbackModal from "./FeedbackModal";
 import TrickCard from "./TrickCard";
-import SLSProCardModal, { calculateSkaterLevel } from "./SLSProCardModal";
+import SLSProCardModal, { calculateSkaterLevel } from "./SolrideProCardModal";
 
 const DECK_BRANDS = ["Baker","Element","Girl","Almost","Flip","Zero","Toy Machine","Anti Hero","Real","Santa Cruz","Powell Peralta","Enjoi"];
 
@@ -136,7 +136,7 @@ export default function MyProfile({ user, api, fetchUser, logout }) {
               </span>
             </div>
             <span className="text-[10px] font-bold text-[#D2FF00] flex items-center gap-1 shrink-0 group-hover:translate-x-0.5 transition-transform">
-              <Sparkles size={11} /> SLS Card {isMax ? 'Unlocked' : ''} →
+              <Sparkles size={11} /> Pro Card {isMax ? 'Unlocked' : ''} →
             </span>
           </div>
 

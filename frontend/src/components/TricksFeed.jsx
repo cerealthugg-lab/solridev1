@@ -1,7 +1,9 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import axios from 'axios';
-import { Flame, Loader2, Sparkles, Trophy } from 'lucide-react';
+import { Flame, Loader2, Sparkles, Trophy, Plus } from 'lucide-react';
 import TrickCard from './TrickCard';
+import TrickUploadModal from './TrickUploadModal';
+import { NotificationBellButton } from './NotificationsSheet';
 import { toast } from './ui/sonner';
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL || '';
@@ -35,6 +37,7 @@ export default function TricksFeed({ currentUser }) {
   const [loadingMore, setLoadingMore] = useState(false);
   const [offset, setOffset] = useState(0);
   const [reachedEnd, setReachedEnd] = useState(false);
+  const [uploadOpen, setUploadOpen] = useState(false);
 
   const loadMine = useCallback(async () => {
     const [tips, saves] = await Promise.allSettled([api.get('/tricks/my-tips'), api.get('/tricks/my-saves')]);
@@ -89,17 +92,27 @@ export default function TricksFeed({ currentUser }) {
   const periodBadge = PERIODS.find((p) => p.key === period)?.badge;
 
   return (
-    <div className="w-full max-w-md lg:max-w-xl mx-auto bg-[#09090b] text-white min-h-screen" data-testid="tricks-feed">
-      {/* Header + Fresh / Top Hype switch */}
+    <div className="w-full max-w-md lg:max-w-2xl mx-auto bg-[#09090b] text-white min-h-screen" data-testid="tricks-feed">
+      {/* Header + Post + Notifications + Fresh / Top Hype switch */}
       <div className="px-4 pb-3 border-b border-neutral-900 space-y-3 sticky top-0 z-30 bg-[#09090b]/90 backdrop-blur-md" style={{ paddingTop: 'calc(env(safe-area-inset-top) + 16px)' }}>
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-2">
           <h1 className="text-2xl font-black tracking-tight text-white flex items-center gap-2">
             <Flame size={20} className="text-[#FF3366] fill-[#FF3366]" /> Tricks
           </h1>
-          <div className="flex bg-neutral-900 p-1 rounded-full border border-neutral-800">
-            <Tab active={mode === 'fresh'} onClick={() => setMode('fresh')} testId="feed-tab-fresh"><Sparkles size={12} /> Fresh</Tab>
-            <Tab active={mode === 'top'} onClick={() => setMode('top')} testId="feed-tab-top"><Flame size={12} /> Top Hype</Tab>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setUploadOpen(true)}
+              data-testid="tricks-feed-post-btn"
+              className="h-9 px-3.5 rounded-full bg-[#D2FF00] text-black text-xs font-black uppercase tracking-wider flex items-center gap-1 active:scale-95 transition-transform"
+            >
+              <Plus size={14} /> Post
+            </button>
+            <NotificationBellButton />
           </div>
+        </div>
+        <div className="flex bg-neutral-900 p-1 rounded-full border border-neutral-800 w-fit">
+          <Tab active={mode === 'fresh'} onClick={() => setMode('fresh')} testId="feed-tab-fresh"><Sparkles size={12} /> Fresh</Tab>
+          <Tab active={mode === 'top'} onClick={() => setMode('top')} testId="feed-tab-top"><Flame size={12} /> Top Hype</Tab>
         </div>
         {mode === 'top' && (
           <div className="flex gap-2">
@@ -129,20 +142,21 @@ export default function TricksFeed({ currentUser }) {
           </p>
         </div>
       ) : (
-        <div data-testid="tricks-feed-list">
+        <div data-testid="tricks-feed-list" className="px-3 sm:px-0 pt-4 space-y-4">
           {tricks.map((t, i) => (
-            <TrickCard
-              key={t.id}
-              trick={t}
-              currentUsername={currentUser?.username}
-              tippedByMe={tippedIds.has(t.id)}
-              savedByMe={savedIds.has(t.id)}
-              onTipped={handleTipped}
-              onSaved={handleSaved}
-              onDeleted={handleDeleted}
-              rank={mode === 'top' ? i + 1 : undefined}
-              periodLabel={mode === 'top' ? periodBadge : undefined}
-            />
+            <div key={t.id} className="rounded-2xl border border-neutral-800/80 overflow-hidden bg-neutral-950 shadow-lg">
+              <TrickCard
+                trick={t}
+                currentUsername={currentUser?.username}
+                tippedByMe={tippedIds.has(t.id)}
+                savedByMe={savedIds.has(t.id)}
+                onTipped={handleTipped}
+                onSaved={handleSaved}
+                onDeleted={handleDeleted}
+                rank={mode === 'top' ? i + 1 : undefined}
+                periodLabel={mode === 'top' ? periodBadge : undefined}
+              />
+            </div>
           ))}
           <div className="py-8 flex justify-center">
             {!reachedEnd ? (
@@ -156,6 +170,13 @@ export default function TricksFeed({ currentUser }) {
           </div>
         </div>
       )}
+
+      <TrickUploadModal
+        open={uploadOpen}
+        onClose={() => setUploadOpen(false)}
+        spot={null}
+        onUploaded={(newTrick) => setTricks((prev) => [newTrick, ...prev])}
+      />
     </div>
   );
 }

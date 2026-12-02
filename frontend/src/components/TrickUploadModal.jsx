@@ -45,6 +45,16 @@ function TrickUploadModal({ open, onClose, spot, onUploaded }) {
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState('');
   const fileRef = useRef(null);
+  const [selectedSpot, setSelectedSpot] = useState(spot || null);
+  const [spotsList, setSpotsList] = useState([]);
+  const [spotQuery, setSpotQuery] = useState('');
+
+  useEffect(() => {
+    setSelectedSpot(spot || null);
+    if (open && !spot) {
+      api.get('/spots').then((r) => setSpotsList(r.data || [])).catch(() => {});
+    }
+  }, [open, spot]);
 
   useEffect(() => {
     if (!open) {
@@ -108,7 +118,7 @@ function TrickUploadModal({ open, onClose, spot, onUploaded }) {
     fd.append('video', videoFile);
     fd.append('trick_name', trickName.trim());
     fd.append('caption', caption.trim());
-    fd.append('spot_id', spot.id);
+    if (selectedSpot?.id) fd.append('spot_id', selectedSpot.id);
     fd.append('tagged_users', tags);
     fd.append('duration_seconds', duration.toFixed(2));
     fd.append('crop_x', String(Math.round(cropX)));
@@ -151,7 +161,7 @@ function TrickUploadModal({ open, onClose, spot, onUploaded }) {
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#00D2FF] truncate max-w-full">
-                <MapPin size={12} /> {spot?.name || 'This spot'}
+                <MapPin size={12} /> {selectedSpot?.name || 'Street / Freestyle (optional spot)'}
               </span>
               <h2 className="text-2xl font-black tracking-tight text-white leading-tight">Land a trick</h2>
             </div>
@@ -165,7 +175,7 @@ function TrickUploadModal({ open, onClose, spot, onUploaded }) {
             </button>
           </div>
           <div className="mt-3 flex gap-2">
-            <span className="px-2.5 h-6 inline-flex items-center rounded-full bg-[#D2FF00]/10 text-[#D2FF00] text-[11px] font-semibold">+5 DFQ per clip</span>
+            <span className="px-2.5 h-6 inline-flex items-center rounded-full bg-[#D2FF00]/10 text-[#D2FF00] text-[11px] font-semibold">{selectedSpot ? '+5 DFQ with spot' : '+2 DFQ freestyle'}</span>
             <span className="px-2.5 h-6 inline-flex items-center rounded-full bg-neutral-900 text-neutral-400 text-[11px] font-semibold">5 a day max</span>
             <span className="px-2.5 h-6 inline-flex items-center rounded-full bg-neutral-900 text-neutral-400 text-[11px] font-semibold">Up to {MAX_SECONDS}s</span>
           </div>
@@ -246,7 +256,45 @@ function TrickUploadModal({ open, onClose, spot, onUploaded }) {
             )}
             <p className="text-[11px] text-neutral-600 mt-2">Any format works. SOLRIDE converts your clip so it plays on every phone and browser.</p>
           </div>
-
+                      {/* Optional Spot Picker when opened from Tricks Feed */}
+          {!spot && (
+            <div>
+              <Label hint="optional · +5 DFQ if tagged"><MapPin size={12} /> Tag a Spot</Label>
+              {selectedSpot ? (
+                <div className="flex items-center justify-between bg-neutral-900 border border-[#D2FF00]/40 rounded-xl px-4 h-11">
+                  <span className="text-sm font-bold text-[#D2FF00] truncate">{selectedSpot.name}</span>
+                  <button type="button" onClick={() => setSelectedSpot(null)} className="text-xs text-neutral-400 hover:text-white">Remove</button>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  <input
+                    value={spotQuery}
+                    onChange={(e) => setSpotQuery(e.target.value)}
+                    placeholder="Search a skate spot..."
+                    className={`${fieldClass} h-11`}
+                  />
+                  {spotsList.length > 0 && (
+                    <div className="max-h-32 overflow-y-auto space-y-1 rounded-xl border border-neutral-900 p-1 bg-neutral-950">
+                      {spotsList
+                        .filter((s) => !spotQuery.trim() || s.name.toLowerCase().includes(spotQuery.trim().toLowerCase()))
+                        .slice(0, 12)
+                        .map((s) => (
+                          <button
+                            key={s.id}
+                            type="button"
+                            onClick={() => { setSelectedSpot(s); setSpotQuery(''); }}
+                            className="w-full text-left px-3 py-2 rounded-lg text-xs text-neutral-300 hover:bg-neutral-900 hover:text-[#D2FF00] flex items-center justify-between"
+                          >
+                            <span className="truncate font-semibold">{s.name}</span>
+                            <span className="text-[10px] text-neutral-500 uppercase">{s.spot_type}</span>
+                          </button>
+                        ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
           <div>
             <Label>Trick name</Label>
             <input
@@ -326,7 +374,7 @@ function TrickUploadModal({ open, onClose, spot, onUploaded }) {
             data-testid="trick-submit"
             className="w-full bg-[#D2FF00] text-black hover:bg-[#c2eb00] disabled:opacity-40 disabled:cursor-not-allowed font-semibold tracking-wide rounded-full h-14 text-base shadow-[0_0_24px_rgba(210,255,0,0.15)] active:scale-[0.98] transition-all flex items-center justify-center gap-2"
           >
-            {submitting ? (<><Loader2 size={18} className="animate-spin" /> Landing...</>) : 'Land it · +5 DFQ'}
+            {submitting ? (<><Loader2 size={18} className="animate-spin" /> Landing...</>) : (selectedSpot ? 'Land it · +5 DFQ' : 'Post clip · +2 DFQ')}
           </button>
         </div>
       </div>

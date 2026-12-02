@@ -514,7 +514,13 @@ var SpotDetailCard = function(props) {
           )}
         </div>
 
+        
         <div className="flex gap-2">
+
+          <Link
+            to={'/spots/' + spot.id}
+            className="flex items-center justify-center gap-1.5 h-11 px-4 rounded-full bg-neutral-900 border border-neutral-800 text-white text-sm font-semibold hover:bg-neutral-800"> All clips </Link>
+
           <button
             data-testid="spot-navigate-btn"
             onClick={function() { window.open('https://www.google.com/maps/dir/?api=1&destination=' + spot.lat + ',' + spot.lng, '_blank'); }}

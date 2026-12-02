@@ -46,7 +46,7 @@ export default function SLSProCardModal({ open, onClose, user, tricksCount = 0, 
     }
   };
 
-  const serialNumber = `SOLRIDE-${(user.username || 'SK8').slice(0, 4).toUpperCase()}-#${String(tricksCount).padStart(3, '0')}`;
+    const serialNumber = `SRD-${(user.username || 'SK8').slice(0, 4).toUpperCase()}-#${String(tricksCount).padStart(3, '0')}`;
 
   return (
     <div className="fixed inset-0 z-[10000] flex items-center justify-center p-4 bg-black/85 backdrop-blur-md animate-fadeIn">
@@ -80,7 +80,7 @@ export default function SLSProCardModal({ open, onClose, user, tricksCount = 0, 
             {/* Card Header */}
             <div className="flex justify-between items-start border-b border-neutral-900 pb-3">
               <div>
-                <span className="text-[9px] font-mono font-bold tracking-widest uppercase text-neutral-500">SOLRIDE</span>
+                <span className="text-[9px] font-mono font-bold tracking-widest uppercase text-neutral-500">SOLRIDE EDITION</span>
                 <h3 className="text-lg font-black italic tracking-tighter text-white uppercase">PRO CARD</h3>
               </div>
               <div className="text-right">
