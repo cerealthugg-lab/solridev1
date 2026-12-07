@@ -94,6 +94,11 @@ class UserCreate(BaseModel):
 class SendCode(BaseModel):
     email: str
 
+class PasswordResetConfirm(BaseModel):
+    email: str
+    code: str
+    new_password: str
+
 class DeleteAccount(BaseModel):
     password: str
 
@@ -584,6 +589,94 @@ async def login(form_data: OAuth2PasswordRequestForm = Depends()):
     access_token = create_access_token(data={"sub": user['username']})
     return {"access_token": access_token, "token_type": "bearer"}
 
+
+@api.post("/auth/forgot-password/send-code")
+async def send_reset_code(data: SendCode):
+    email = data.email.lower().strip()
+    if not EMAIL_RE.match(email) or len(email) > 254:
+        raise HTTPException(400, "Enter a valid email")
+    if not EMAIL_ENABLED:
+        raise HTTPException(503, "Email is paused right now, try again later")
+
+    user_res = supabase.table('users').select('username').eq('email', email).execute()
+    if not user_res.data:
+        return {"sent": True, "resend_in": CODE_RESEND_SECONDS, "expires_in_minutes": CODE_TTL_MINUTES}
+
+    username = user_res.data[0]['username']
+    code_key = f"reset:{email}"
+    now = datetime.now(timezone.utc)
+    existing = supabase.table('email_codes').select('created_at').eq('email', code_key).execute()
+    if existing.data:
+        last = datetime.fromisoformat(existing.data[0]['created_at'].replace('Z', '+00:00'))
+        wait = CODE_RESEND_SECONDS - (now - last).total_seconds()
+        if wait > 0:
+            raise HTTPException(429, f"Wait {int(wait) + 1}s before requesting a new code")
+
+    code = f"{secrets.randbelow(1_000_000):06d}"
+    supabase.table('email_codes').upsert({
+        'email': code_key,
+        'code_hash': _code_hash(code_key, code),
+        'expires_at': (now + timedelta(minutes=CODE_TTL_MINUTES)).isoformat(),
+        'attempts': 0,
+        'created_at': now.isoformat(),
+    }).execute()
+
+    brand = escape(EMAIL_FROM_NAME)
+    safe_user = escape(username)
+    html = (
+        '<table role="presentation" width="100%" style="background:#09090b"><tr>'
+        '<td style="padding:32px;font-family:Arial,sans-serif;color:#EDEDED">'
+        f'<p style="font-size:22px;font-weight:900;font-style:italic;color:#D2FF00">{brand}</p>'
+        f'<p>Password reset code for <strong>@{safe_user}</strong>:</p>'
+        f'<p style="font-size:32px;font-weight:900;letter-spacing:8px;color:#fff">{code}</p>'
+        f'<p style="color:#a1a1aa">Enter this code in the app to set a new password. Expires in {CODE_TTL_MINUTES} minutes.</p>'
+        '<p style="font-size:12px;color:#71717a">If you did not request a password reset, ignore this email.</p>'
+        '</td></tr></table>'
+    )
+    try:
+        await send_email(to=email, subject=f"{EMAIL_FROM_NAME} password reset: {code}", html=html)
+    except HTTPException:
+        supabase.table('email_codes').delete().eq('email', code_key).execute()
+        raise
+    return {"sent": True, "resend_in": CODE_RESEND_SECONDS, "expires_in_minutes": CODE_TTL_MINUTES}
+
+
+@api.post("/auth/forgot-password/confirm")
+async def confirm_reset_password(data: PasswordResetConfirm):
+    email = data.email.lower().strip()
+    code = data.code.strip()
+    if not EMAIL_RE.match(email):
+        raise HTTPException(400, "Enter a valid email")
+    if not re.fullmatch(r"\d{6}", code):
+        raise HTTPException(400, "Enter the 6-digit code from your email")
+    if len(data.new_password) < 6:
+        raise HTTPException(400, "Password must be at least 6 characters")
+
+    code_key = f"reset:{email}"
+    row = supabase.table('email_codes').select('*').eq('email', code_key).execute()
+    if not row.data:
+        raise HTTPException(400, "Request a reset code first")
+
+    rec = row.data[0]
+    attempts = rec.get('attempts') or 0
+    expires = datetime.fromisoformat(rec['expires_at'].replace('Z', '+00:00'))
+    if expires < datetime.now(timezone.utc) or attempts >= CODE_MAX_ATTEMPTS:
+        raise HTTPException(400, "Code expired, request a new one")
+    if not secrets.compare_digest(rec['code_hash'], _code_hash(code_key, code)):
+        supabase.table('email_codes').update({'attempts': attempts + 1}).eq('email', code_key).execute()
+        left = CODE_MAX_ATTEMPTS - attempts - 1
+        raise HTTPException(400, f"Wrong code, {left} tries left" if left > 0 else "Too many tries, request a new code")
+
+    user_res = supabase.table('users').select('username').eq('email', email).execute()
+    if not user_res.data:
+        raise HTTPException(400, "No account found for this email")
+
+    supabase.table('users').update({
+        'hashed_password': get_password_hash(data.new_password)
+    }).eq('email', email).execute()
+    supabase.table('email_codes').delete().eq('email', code_key).execute()
+    return {"ok": True}
+
 @api.post("/auth/wallet-login", response_model=Token)
 async def wallet_login(data: WalletLogin):
     data.wallet_address = data.wallet_address.strip()
@@ -1054,17 +1147,24 @@ import tempfile
 import shutil
 
 
-def transcode_to_mp4_h264(input_bytes: bytes, crop_x: int = 50, crop_y: int = 50) -> bytes:
+def transcode_to_mp4_h264(
+    input_bytes: bytes,
+    crop_x: int = 50,
+    crop_y: int = 50,
+    crop_zoom: float = 1.0,
+    crop_fit: bool = False,
+) -> bytes:
     """
     Re-encode any uploaded video to a browser-universal H.264 + AAC MP4,
-    AND crop it to a centered 1:1 square. `crop_x` / `crop_y` are 0-100
-    percentages controlling where the square window sits on the longer axis.
+    cropped to a 1:1 square (`crop_x`/`crop_y` pan 0-100, `crop_zoom` 1.0-3.0)
+    or padded to fit full uncropped frame inside 1:1 when `crop_fit` is True.
     """
     if not shutil.which("ffmpeg"):
         return input_bytes
 
     crop_x = max(0, min(100, int(crop_x)))
     crop_y = max(0, min(100, int(crop_y)))
+    crop_zoom = max(1.0, min(3.0, float(crop_zoom or 1.0)))
 
     with tempfile.NamedTemporaryFile(suffix=".src", delete=False) as src, \
          tempfile.NamedTemporaryFile(suffix=".mp4", delete=False) as dst:
@@ -1072,17 +1172,21 @@ def transcode_to_mp4_h264(input_bytes: bytes, crop_x: int = 50, crop_y: int = 50
         src.write(input_bytes)
 
     try:
-        # Square crop using ffmpeg expressions:
-        #   side = min(iw, ih)
-        #   x    = (iw - side) * crop_x/100
-        #   y    = (ih - side) * crop_y/100
-        # Then scale to a max of 720x720 for reasonable file size.
-        vf = (
-            f"crop='min(iw,ih)':'min(iw,ih)':"
-            f"'(iw-min(iw,ih))*{crop_x}/100':'(ih-min(iw,ih))*{crop_y}/100',"
-            f"scale='min(720,iw)':'min(720,ih)',"
-            f"scale=trunc(iw/2)*2:trunc(ih/2)*2"
-        )
+        if crop_fit:
+            vf = (
+                "scale=720:720:force_original_aspect_ratio=decrease,"
+                "setsar=1,"
+                "pad=720:720:(ow-iw)/2:(oh-ih)/2:color=0x09090b,"
+                "scale=trunc(iw/2)*2:trunc(ih/2)*2"
+            )
+        else:
+            vf = (
+                f"crop='trunc(min(iw,ih)/{crop_zoom:.4f}/2)*2':'trunc(min(iw,ih)/{crop_zoom:.4f}/2)*2':"
+                f"'(iw-ow)*{crop_x}/100':'(ih-oh)*{crop_y}/100',"
+                f"setsar=1,"
+                f"scale='min(720,iw)':'min(720,ih)',"
+                f"scale=trunc(iw/2)*2:trunc(ih/2)*2"
+            )
 
         cmd = [
             "ffmpeg", "-y", "-i", src_path,
@@ -1214,6 +1318,8 @@ async def create_trick(
     duration_seconds: float = Form(...),
     crop_x: int = Form(50),
     crop_y: int = Form(50),
+    crop_zoom: float = Form(1.0),
+    crop_fit: bool = Form(False),
     video: UploadFile = File(...),
     current_user: dict = Depends(get_current_user),
 ):
@@ -1245,7 +1351,13 @@ async def create_trick(
         raise HTTPException(400, "Video is empty or corrupt")
 
     try:
-        video_bytes = transcode_to_mp4_h264(video_bytes, crop_x=crop_x, crop_y=crop_y)
+        video_bytes = transcode_to_mp4_h264(
+            video_bytes,
+            crop_x=crop_x,
+            crop_y=crop_y,
+            crop_zoom=crop_zoom,
+            crop_fit=crop_fit,
+        )
     except HTTPException:
         raise
     except Exception as e:

@@ -4,6 +4,7 @@ import axios from 'axios';
 import { ArrowLeft, MapPin, Navigation, Video, Flame, Sparkles, Trophy, Share2 } from 'lucide-react';
 import TrickCard from './TrickCard';
 import TrickUploadModal from './TrickUploadModal';
+import SpotPhotoLightbox from './SpotPhotoLightbox';
 import { toast } from './ui/sonner';
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL || '';
@@ -22,6 +23,7 @@ export default function SpotPage({ currentUser }) {
   const [sort, setSort] = useState('fresh');
   const [loading, setLoading] = useState(true);
   const [uploadOpen, setUploadOpen] = useState(false);
+  const [photoIndex, setPhotoIndex] = useState(null);
   const [tippedIds, setTippedIds] = useState(new Set());
   const [savedIds, setSavedIds] = useState(new Set());
 
@@ -102,7 +104,8 @@ export default function SpotPage({ currentUser }) {
               key={i}
               src={p}
               alt={spot.name}
-              className={`${spot.photos.length === 1 ? 'w-full' : 'w-80'} h-64 object-cover shrink-0 snap-center`}
+              onClick={() => setPhotoIndex(i)}
+              className={`${spot.photos.length === 1 ? 'w-full' : 'w-80'} h-64 object-cover shrink-0 snap-center cursor-pointer active:opacity-90 transition-opacity`}
             />
           ))}
         </div>
@@ -196,6 +199,15 @@ export default function SpotPage({ currentUser }) {
         spot={spot}
         onUploaded={(newTrick) => setTricks((p) => [newTrick, ...p])}
       />
+
+      {photoIndex !== null && spot.photos?.length > 0 && (
+        <SpotPhotoLightbox
+          photos={spot.photos}
+          index={photoIndex}
+          spotName={spot.name}
+          onClose={() => setPhotoIndex(null)}
+        />
+      )}
     </div>
   );
 }

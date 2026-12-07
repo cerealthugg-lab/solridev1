@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { LogOut, Pencil, Camera, MessageCircle, AlertCircle, MapPin, Settings, Shield, FileText, X, Trash2, Sparkles, Award, Flame } from "lucide-react";
+import { LogOut, Pencil, Camera, MessageCircle, AlertCircle, MapPin, Settings, Shield, FileText, X, Trash2, Sparkles, Award, Flame, KeyRound } from "lucide-react";
 import FeedbackModal from "./FeedbackModal";
 import TrickCard from "./TrickCard";
 import SLSProCardModal, { calculateSkaterLevel } from "./SolrideProCardModal";
+import { toast } from "./ui/sonner";
 
 const DECK_BRANDS = ["Baker","Element","Girl","Almost","Flip","Zero","Toy Machine","Anti Hero","Real","Santa Cruz","Powell Peralta","Enjoi"];
 
@@ -422,6 +423,7 @@ function FeedbackButton() {
 function SettingsModal({ open, onClose, user, logout, api, onShiftImage }) {
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [resetOpen, setResetOpen] = useState(false);
 
   if (!open) return null;
 
@@ -501,6 +503,24 @@ function SettingsModal({ open, onClose, user, logout, api, onShiftImage }) {
               <span className="text-neutral-500 group-hover:text-white font-black text-sm">→</span>
             </button>
 
+            {/* Password Recovery */}
+            <button
+              onClick={() => setResetOpen(true)}
+              data-testid="settings-reset-password-btn"
+              className="w-full flex items-center justify-between p-3.5 bg-neutral-950 border border-neutral-900/80 rounded-xl hover:border-neutral-800 transition-colors text-left group"
+            >
+              <div className="flex items-center gap-3">
+                <div className="w-8 h-8 rounded-lg bg-neutral-900 flex items-center justify-center text-[#D2FF00]">
+                  <KeyRound size={16} />
+                </div>
+                <div>
+                  <div className="text-xs font-black uppercase tracking-wider text-white">Password Recovery</div>
+                  <div className="text-[10px] text-neutral-500 font-medium">Reset password via email code</div>
+                </div>
+              </div>
+              <span className="text-neutral-500 group-hover:text-white font-black text-sm">→</span>
+            </button>
+
             {/* Privacy Policy */}
             <Link
               to="/privacy"
@@ -575,8 +595,114 @@ function SettingsModal({ open, onClose, user, logout, api, onShiftImage }) {
       </div>
 
       <FeedbackModal open={feedbackOpen} onClose={() => setFeedbackOpen(false)} />
+      <ResetPasswordDialog open={resetOpen} onClose={() => setResetOpen(false)} api={api} email={user?.email} />
       <DeleteAccountDialog open={deleteOpen} onClose={() => setDeleteOpen(false)} api={api} logout={logout} />
     </>
+  );
+}
+
+function ResetPasswordDialog({ open, onClose, api, email }) {
+  const [code, setCode] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [sent, setSent] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  if (!open) return null;
+
+  const sendCode = async () => {
+    if (!email) { setError("No email linked to this account."); return; }
+    setBusy(true); setError("");
+    try {
+      await api.post("/auth/forgot-password/send-code", { email });
+      setSent(true);
+      toast.success(`Reset code sent to ${email}`);
+    } catch (e) {
+      setError(e.response?.data?.detail || "Couldn't send reset code");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const confirm = async () => {
+    setBusy(true); setError("");
+    try {
+      await api.post("/auth/forgot-password/confirm", { email, code, new_password: newPassword });
+      toast.success("Password updated!");
+      setCode(""); setNewPassword(""); setSent(false);
+      onClose();
+    } catch (e) {
+      setError(e.response?.data?.detail || "Couldn't update password");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-[10001] flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-sm sm:px-4">
+      <button aria-label="Close" className="absolute inset-0 bg-transparent" onClick={onClose} />
+      <div
+        className="relative w-full max-w-md bg-[#09090b] border border-neutral-800 rounded-t-3xl sm:rounded-3xl p-5 space-y-4"
+        style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 20px)" }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <h3 className="text-sm font-black uppercase tracking-widest text-[#D2FF00]">Password Recovery</h3>
+        <p className="text-xs text-neutral-400 leading-relaxed">
+          {email ? `We'll send a 6-digit recovery code to ${email}.` : "This account doesn't have an email linked yet."}
+        </p>
+
+        {email && !sent && (
+          <button
+            onClick={sendCode}
+            disabled={busy}
+            data-testid="reset-pw-send-btn"
+            className="w-full h-11 rounded-xl bg-[#D2FF00] text-black text-xs font-black uppercase tracking-wider disabled:opacity-50"
+          >
+            {busy ? "Sending..." : "Send Recovery Code"}
+          </button>
+        )}
+
+        {sent && (
+          <div className="space-y-3">
+            <input
+              value={code}
+              onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+              inputMode="numeric"
+              maxLength={6}
+              placeholder="6-digit code"
+              data-testid="reset-pw-code-input"
+              className="w-full h-11 px-4 bg-black border border-neutral-800 rounded-xl text-white text-sm tracking-[0.4em] focus:outline-none focus:border-[#D2FF00]"
+            />
+            <input
+              type="password"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              placeholder="New password (min 6 chars)"
+              data-testid="reset-pw-new-input"
+              className="w-full h-11 px-4 bg-black border border-neutral-800 rounded-xl text-white text-sm focus:outline-none focus:border-[#D2FF00]"
+            />
+          </div>
+        )}
+
+        {error && <p className="text-xs text-[#FF3366]">{error}</p>}
+
+        <div className="flex gap-2">
+          <button onClick={onClose} className="flex-1 h-11 rounded-xl bg-neutral-900 text-white text-xs font-black uppercase tracking-wider">
+            Cancel
+          </button>
+          {sent && (
+            <button
+              onClick={confirm}
+              disabled={busy || code.length !== 6 || newPassword.length < 6}
+              data-testid="reset-pw-confirm-btn"
+              className="flex-1 h-11 rounded-xl bg-[#D2FF00] text-black text-xs font-black uppercase tracking-wider disabled:opacity-50"
+            >
+              {busy ? "Saving..." : "Update Password"}
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
   );
 }
 

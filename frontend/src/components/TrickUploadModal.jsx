@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { X, Video, Loader2, AtSign, Trash2, MapPin, Move } from 'lucide-react';
+import { X, Video, Loader2, AtSign, Trash2, MapPin, Move, Maximize2, Minimize2, Play, Pause, Volume2, VolumeX, ZoomIn, ZoomOut } from 'lucide-react';
 import axios from 'axios';
 import { toast } from './ui/sonner';
 import { createPortal } from 'react-dom';
@@ -38,6 +38,24 @@ function TrickUploadModal({ open, onClose, spot, onUploaded }) {
   const [videoH, setVideoH] = useState(0);
   const [cropX, setCropX] = useState(50);
   const [cropY, setCropY] = useState(50);
+  const [cropZoom, setCropZoom] = useState(1);
+  const [cropFit, setCropFit] = useState(false);
+  const [playing, setPlaying] = useState(true);
+  const [muted, setMuted] = useState(true);
+  const [isAdjusting, setIsAdjusting] = useState(false);
+  const cropBoxRef = useRef(null);
+  const previewVideoRef = useRef(null);
+  const dragRef = useRef({
+    active: false,
+    moved: false,
+    startX: 0,
+    startY: 0,
+    startCropX: 50,
+    startCropY: 50,
+    pinching: false,
+    startDist: 0,
+    startZoom: 1,
+  });
   const [trickName, setTrickName] = useState('');
   const [caption, setCaption] = useState('');
   const [tags, setTags] = useState('');
@@ -59,7 +77,8 @@ function TrickUploadModal({ open, onClose, spot, onUploaded }) {
   useEffect(() => {
     if (!open) {
       setVideoFile(null); setVideoUrl(null); setDuration(0);
-      setVideoW(0); setVideoH(0); setCropX(50); setCropY(50);
+      setVideoW(0); setVideoH(0); setCropX(50); setCropY(50); setCropZoom(1); setCropFit(false);
+      setPlaying(true); setMuted(true); setIsAdjusting(false);
       setTrickName(''); setCaption(''); setTags('');
       setError(''); setProgress(0); setSubmitting(false);
       if (fileRef.current) fileRef.current.value = '';
@@ -74,8 +93,147 @@ function TrickUploadModal({ open, onClose, spot, onUploaded }) {
 
   const clearVideo = () => {
     setVideoFile(null); setVideoUrl(null); setDuration(0); setVideoW(0); setVideoH(0);
-    setCropX(50); setCropY(50); setError('');
+    setCropX(50); setCropY(50); setCropZoom(1); setCropFit(false); setPlaying(true); setError('');
     if (fileRef.current) fileRef.current.value = '';
+  };
+
+  const getCropMetrics = (zoomVal = cropZoom) => {
+    const ratio = videoW > 0 && videoH > 0 ? videoW / videoH : 1;
+    const baseW = ratio >= 1 ? 100 * ratio : 100;
+    const baseH = ratio >= 1 ? 100 : 100 / ratio;
+    const renderedW = baseW * zoomVal;
+    const renderedH = baseH * zoomVal;
+    const overflowW = Math.max(0, renderedW - 100);
+    const overflowH = Math.max(0, renderedH - 100);
+    return { renderedW, renderedH, overflowW, overflowH };
+  };
+
+  const clampZoom = (z) => Math.max(1, Math.min(3, Number(z.toFixed(2))));
+
+  const togglePlay = () => {
+    const v = previewVideoRef.current;
+    if (!v) return;
+    if (v.paused) {
+      v.play().catch(() => {});
+      setPlaying(true);
+    } else {
+      v.pause();
+      setPlaying(false);
+    }
+  };
+
+  const panBy = (dx, dy, startCX, startCY) => {
+    const box = cropBoxRef.current?.getBoundingClientRect();
+    const size = box ? box.width : 320;
+    const { overflowW, overflowH } = getCropMetrics();
+    if (overflowW > 0.5) {
+      const pxRangeW = (size * overflowW) / 100;
+      const nextX = Math.max(0, Math.min(100, startCX - (dx / pxRangeW) * 100));
+      setCropX(nextX);
+    }
+    if (overflowH > 0.5) {
+      const pxRangeH = (size * overflowH) / 100;
+      const nextY = Math.max(0, Math.min(100, startCY - (dy / pxRangeH) * 100));
+      setCropY(nextY);
+    }
+  };
+
+  const handleCropPointerDown = (e) => {
+    if (e.pointerType === 'touch') return;
+    dragRef.current = {
+      ...dragRef.current,
+      active: true,
+      moved: false,
+      startX: e.clientX,
+      startY: e.clientY,
+      startCropX: cropX,
+      startCropY: cropY,
+    };
+    if (!cropFit) setIsAdjusting(true);
+  };
+
+  const handleCropPointerMove = (e) => {
+    if (e.pointerType === 'touch' || !dragRef.current.active) return;
+    const dx = e.clientX - dragRef.current.startX;
+    const dy = e.clientY - dragRef.current.startY;
+    if (Math.hypot(dx, dy) > 4) dragRef.current.moved = true;
+    if (!cropFit && dragRef.current.moved) {
+      panBy(dx, dy, dragRef.current.startCropX, dragRef.current.startCropY);
+    }
+  };
+
+  const handleCropPointerUp = (e) => {
+    if (e.pointerType === 'touch' || !dragRef.current.active) return;
+    const wasTap = !dragRef.current.moved;
+    dragRef.current.active = false;
+    setIsAdjusting(false);
+    if (wasTap) togglePlay();
+  };
+
+  const handleCropTouchStart = (e) => {
+    if (e.touches.length === 2) {
+      const d = Math.hypot(
+        e.touches[0].clientX - e.touches[1].clientX,
+        e.touches[0].clientY - e.touches[1].clientY
+      );
+      dragRef.current.pinching = true;
+      dragRef.current.active = false;
+      dragRef.current.startDist = d || 1;
+      dragRef.current.startZoom = cropFit ? 1 : cropZoom;
+      setIsAdjusting(true);
+      if (cropFit) setCropFit(false);
+    } else if (e.touches.length === 1) {
+      dragRef.current = {
+        ...dragRef.current,
+        active: true,
+        moved: false,
+        pinching: false,
+        startX: e.touches[0].clientX,
+        startY: e.touches[0].clientY,
+        startCropX: cropX,
+        startCropY: cropY,
+      };
+      if (!cropFit) setIsAdjusting(true);
+    }
+  };
+
+  const handleCropTouchMove = (e) => {
+    if (dragRef.current.pinching && e.touches.length === 2) {
+      const d = Math.hypot(
+        e.touches[0].clientX - e.touches[1].clientX,
+        e.touches[0].clientY - e.touches[1].clientY
+      );
+      const nextZoom = clampZoom(dragRef.current.startZoom * (d / dragRef.current.startDist));
+      setCropZoom(nextZoom);
+    } else if (dragRef.current.active && e.touches.length === 1) {
+      const dx = e.touches[0].clientX - dragRef.current.startX;
+      const dy = e.touches[0].clientY - dragRef.current.startY;
+      if (Math.hypot(dx, dy) > 5) dragRef.current.moved = true;
+      if (!cropFit && dragRef.current.moved) {
+        panBy(dx, dy, dragRef.current.startCropX, dragRef.current.startCropY);
+      }
+    }
+  };
+
+  const handleCropTouchEnd = (e) => {
+    if (dragRef.current.pinching && e.touches.length < 2) {
+      dragRef.current.pinching = false;
+      setIsAdjusting(false);
+      return;
+    }
+    if (dragRef.current.active && e.touches.length === 0) {
+      const wasTap = !dragRef.current.moved;
+      dragRef.current.active = false;
+      setIsAdjusting(false);
+      if (wasTap) togglePlay();
+    }
+  };
+
+  const handleCropWheel = (e) => {
+    e.preventDefault();
+    if (cropFit && e.deltaY < 0) setCropFit(false);
+    const next = clampZoom(cropZoom + (e.deltaY < 0 ? 0.12 : -0.12));
+    setCropZoom(next);
   };
 
   const pickVideo = (e) => {
@@ -87,7 +245,7 @@ function TrickUploadModal({ open, onClose, spot, onUploaded }) {
     const url = URL.createObjectURL(f);
     setVideoFile(f);
     setVideoUrl(url);
-    setCropX(50); setCropY(50);
+    setCropX(50); setCropY(50); setCropZoom(1); setCropFit(false); setPlaying(true);
 
     const probeUrl = URL.createObjectURL(f);
     const v = document.createElement('video');
@@ -123,6 +281,8 @@ function TrickUploadModal({ open, onClose, spot, onUploaded }) {
     fd.append('duration_seconds', duration.toFixed(2));
     fd.append('crop_x', String(Math.round(cropX)));
     fd.append('crop_y', String(Math.round(cropY)));
+    fd.append('crop_zoom', String(cropZoom));
+    fd.append('crop_fit', cropFit ? 'true' : 'false');
 
     try {
       const res = await api.post('/tricks', fd, {
@@ -185,61 +345,170 @@ function TrickUploadModal({ open, onClose, spot, onUploaded }) {
           <div>
             <input ref={fileRef} type="file" accept="video/*" onChange={pickVideo} data-testid="trick-video-input" className="hidden" />
 
-            {videoUrl ? (
+            {videoUrl ? (() => {
+              const { renderedW, renderedH, overflowW, overflowH } = getCropMetrics();
+              const offsetX = -(overflowW * cropX) / 100;
+              const offsetY = -(overflowH * cropY) / 100;
+              return (
               <div>
-                <div className="relative rounded-2xl border border-neutral-800 aspect-square bg-black overflow-hidden">
-                  <video
-                    src={videoUrl}
-                    controls
-                    playsInline
-                    muted
-                    className="w-full h-full bg-black"
-                    style={{ objectFit: 'cover', objectPosition: `${cropX}% ${cropY}%` }}
-                  />
+                <div
+                  ref={cropBoxRef}
+                  onPointerDown={handleCropPointerDown}
+                  onPointerMove={handleCropPointerMove}
+                  onPointerUp={handleCropPointerUp}
+                  onPointerCancel={() => { dragRef.current.active = false; setIsAdjusting(false); }}
+                  onTouchStart={handleCropTouchStart}
+                  onTouchMove={handleCropTouchMove}
+                  onTouchEnd={handleCropTouchEnd}
+                  onWheel={handleCropWheel}
+                  style={{ touchAction: 'none', cursor: cropFit ? 'pointer' : isAdjusting ? 'grabbing' : 'grab' }}
+                  className="relative rounded-2xl border border-neutral-800 aspect-square bg-[#09090b] overflow-hidden select-none"
+                >
+                  {cropFit ? (
+                    <video
+                      ref={previewVideoRef}
+                      src={videoUrl}
+                      autoPlay
+                      loop
+                      playsInline
+                      muted={muted}
+                      className="w-full h-full object-contain pointer-events-none"
+                    />
+                  ) : (
+                    <video
+                      ref={previewVideoRef}
+                      src={videoUrl}
+                      autoPlay
+                      loop
+                      playsInline
+                      muted={muted}
+                      className="absolute max-w-none max-h-none pointer-events-none"
+                      style={{
+                        width: `${renderedW}%`,
+                        height: `${renderedH}%`,
+                        left: `${offsetX}%`,
+                        top: `${offsetY}%`,
+                        objectFit: 'cover',
+                      }}
+                    />
+                  )}
+
+                  {/* Instagram-style 3x3 framing grid while dragging/zooming */}
+                  <div className={`absolute inset-0 pointer-events-none transition-opacity duration-150 ${isAdjusting ? 'opacity-100' : 'opacity-0'}`}>
+                    <div className="absolute left-1/3 top-0 bottom-0 w-px bg-white/30" />
+                    <div className="absolute left-2/3 top-0 bottom-0 w-px bg-white/30" />
+                    <div className="absolute top-1/3 left-0 right-0 h-px bg-white/30" />
+                    <div className="absolute top-2/3 left-0 right-0 h-px bg-white/30" />
+                  </div>
+
+                  {/* Center play/pause indicator when paused */}
+                  {!playing && (
+                    <div className="absolute inset-0 flex items-center justify-center bg-black/25 pointer-events-none">
+                      <div className="w-12 h-12 rounded-full bg-black/70 backdrop-blur-md flex items-center justify-center text-white">
+                        <Play size={20} fill="white" />
+                      </div>
+                    </div>
+                  )}
+
                   <button
+                    type="button"
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onTouchStart={(e) => e.stopPropagation()}
                     onClick={clearVideo}
-                    className="absolute top-3 right-3 w-9 h-9 rounded-full bg-black/70 backdrop-blur-md text-white hover:text-[#FF3366] flex items-center justify-center transition-colors"
+                    className="absolute top-3 right-3 z-20 w-9 h-9 rounded-full bg-black/70 backdrop-blur-md text-white hover:text-[#FF3366] flex items-center justify-center transition-colors"
                     data-testid="trick-video-clear"
                     aria-label="Remove"
                   >
                     <Trash2 size={16} />
                   </button>
+
                   {duration > 0 && (
                     <div
                       data-testid="trick-video-duration"
-                      className={`absolute top-3 left-3 px-2.5 h-7 inline-flex items-center rounded-full backdrop-blur-md text-xs font-semibold ${duration > MAX_SECONDS ? 'bg-[#FF3366]/80 text-white' : 'bg-black/70 text-white'}`}
+                      className={`absolute top-3 left-3 z-20 px-2.5 h-7 inline-flex items-center rounded-full backdrop-blur-md text-xs font-semibold pointer-events-none ${duration > MAX_SECONDS ? 'bg-[#FF3366]/80 text-white' : 'bg-black/70 text-white'}`}
                     >
-                      {duration.toFixed(1)}s · 1:1
+                      {duration.toFixed(1)}s · {cropFit ? 'Fit' : `${cropZoom.toFixed(1)}x`}
+                    </div>
+                  )}
+
+                  {/* Bottom-left Instagram Fit / Square Toggle */}
+                  <button
+                    type="button"
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onTouchStart={(e) => e.stopPropagation()}
+                    onClick={() => setCropFit((f) => !f)}
+                    data-testid="trick-crop-fit-toggle"
+                    aria-label={cropFit ? 'Switch to 1:1 crop' : 'Fit full clip'}
+                    className={`absolute bottom-3 left-3 z-20 h-8 px-2.5 rounded-full backdrop-blur-md border text-[11px] font-bold flex items-center gap-1.5 transition-colors ${cropFit ? 'bg-[#D2FF00] text-black border-[#D2FF00]' : 'bg-black/70 text-white border-white/15 hover:border-white/40'}`}
+                  >
+                    {cropFit ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
+                    <span>{cropFit ? '1:1 Crop' : 'Fit Full'}</span>
+                  </button>
+
+                  {/* Bottom-right Mute + Play controls */}
+                  <div
+                    className="absolute bottom-3 right-3 z-20 flex items-center gap-1.5"
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onTouchStart={(e) => e.stopPropagation()}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setMuted((m) => !m)}
+                      className="w-8 h-8 rounded-full bg-black/70 backdrop-blur-md text-white flex items-center justify-center"
+                      aria-label={muted ? 'Unmute' : 'Mute'}
+                    >
+                      {muted ? <VolumeX size={14} /> : <Volume2 size={14} className="text-[#D2FF00]" />}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={togglePlay}
+                      className="w-8 h-8 rounded-full bg-black/70 backdrop-blur-md text-white flex items-center justify-center"
+                      aria-label={playing ? 'Pause' : 'Play'}
+                    >
+                      {playing ? <Pause size={14} /> : <Play size={14} />}
+                    </button>
+                  </div>
+                </div>
+
+                {/* Quick Zoom & Pan Bar */}
+                <div className="mt-2.5 flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-neutral-950 border border-neutral-800/80 text-xs text-neutral-400">
+                  <span className="flex items-center gap-1.5 text-[11px] truncate">
+                    <Move size={12} className="text-[#D2FF00] shrink-0" />
+                    {cropFit ? 'Showing full clip (tap Fit for 1:1 crop)' : 'Drag to position · Pinch or tap to zoom'}
+                  </span>
+                  {!cropFit && (
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setCropZoom((z) => clampZoom(z - 0.25))}
+                        disabled={cropZoom <= 1}
+                        className="w-7 h-7 rounded-lg bg-neutral-900 border border-neutral-800 text-white flex items-center justify-center disabled:opacity-35"
+                        aria-label="Zoom out"
+                      >
+                        <ZoomOut size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => { setCropZoom(1); setCropX(50); setCropY(50); }}
+                        className="px-2 h-7 rounded-lg bg-neutral-900 border border-neutral-800 text-[11px] font-mono text-[#D2FF00]"
+                      >
+                        {cropZoom.toFixed(1)}x
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setCropZoom((z) => clampZoom(z + 0.25))}
+                        disabled={cropZoom >= 3}
+                        className="w-7 h-7 rounded-lg bg-neutral-900 border border-neutral-800 text-white flex items-center justify-center disabled:opacity-35"
+                        aria-label="Zoom in"
+                      >
+                        <ZoomIn size={13} />
+                      </button>
                     </div>
                   )}
                 </div>
-
-                {videoW > 0 && videoH > 0 && videoW !== videoH && (
-                  <div className="mt-3 rounded-2xl bg-neutral-950 border border-neutral-800 px-4 py-3">
-                    <div className="flex items-center gap-1.5 text-xs font-semibold text-neutral-400 mb-2">
-                      <Move size={12} /> Adjust framing
-                    </div>
-                    {videoW > videoH ? (
-                      <input
-                        type="range" min="0" max="100" value={cropX}
-                        onChange={(e) => setCropX(Number(e.target.value))}
-                        data-testid="trick-crop-x"
-                        className="w-full accent-[#D2FF00]"
-                        aria-label="Horizontal framing"
-                      />
-                    ) : (
-                      <input
-                        type="range" min="0" max="100" value={cropY}
-                        onChange={(e) => setCropY(Number(e.target.value))}
-                        data-testid="trick-crop-y"
-                        className="w-full accent-[#D2FF00]"
-                        aria-label="Vertical framing"
-                      />
-                    )}
-                  </div>
-                )}
               </div>
-            ) : (
+              );
+            })() : (
               <button
                 onClick={() => fileRef.current?.click()}
                 data-testid="trick-video-pick"

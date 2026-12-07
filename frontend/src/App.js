@@ -506,7 +506,7 @@ const OnlineBadge = ({ className = '' }) => (
           <OnlineBadge />
         </div>*/}
 
-     <main className={`${['/tricks', '/profile'].includes(location.pathname) || location.pathname.startsWith('/skater') || location.pathname.startsWith('/messages') ? 'p-0' : 'p-4'} lg:p-8 lg:mx-auto ${location.pathname === '/profile' || location.pathname.startsWith('/skater') ? 'lg:max-w-6xl' : 'lg:max-w-2xl'}`} style={{ paddingTop: ['/tricks', '/profile'].includes(location.pathname) || location.pathname.startsWith('/skater') || location.pathname.startsWith('/messages') ? 0 : 'calc(env(safe-area-inset-top) + 14px)' }}> {children} </main>
+     <main className={`${['/tricks', '/profile'].includes(location.pathname) || location.pathname.startsWith('/skater') || location.pathname.startsWith('/messages') || location.pathname.startsWith('/spots/') ? 'p-0' : 'p-4'} lg:p-8 lg:mx-auto ${location.pathname === '/profile' || location.pathname.startsWith('/skater') ? 'lg:max-w-6xl' : 'lg:max-w-2xl'}`} style={{ paddingTop: ['/tricks', '/profile'].includes(location.pathname) || location.pathname.startsWith('/skater') || location.pathname.startsWith('/messages') || location.pathname.startsWith('/spots/') ? 0 : 'calc(env(safe-area-inset-top) + 14px)' }}> {children} </main>
 
         <nav className={`lg:hidden fixed bottom-0 left-0 right-0 bg-black/80 backdrop-blur-xl border-t border-zinc-800 flex justify-around p-4 z-50 max-w-md mx-auto ${location.pathname === '/chat' || location.pathname.startsWith('/messages') ? 'hidden' : ''}`}>
           {navItems.map(({ path, icon: Icon, label }) => (
@@ -537,6 +537,8 @@ const AuthPage = () => {
   const [sending, setSending] = useState(false);
   const [cooldown, setCooldown] = useState(0);
   const [accepted, setAccepted] = useState(false);
+  const [forgotMode, setForgotMode] = useState(false);
+  const [resetPassword, setResetPassword] = useState('');
   const emailValid = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email);
 
   useEffect(() => {
@@ -566,8 +568,48 @@ const AuthPage = () => {
 
   const switchMode = () => {
     setIsLogin(!isLogin);
+    setForgotMode(false);
     setCode('');
     setCodeSent(false);
+  };
+
+  const sendResetCode = async () => {
+    if (sending || cooldown > 0 || !emailValid) return;
+    setSending(true);
+    try {
+      const { data } = await api.post('/auth/forgot-password/send-code', { email });
+      setCodeSent(true);
+      setCode('');
+      setCooldown(data.resend_in || 60);
+      toast.success(`Reset code sent to ${email} (check inbox & spam)`);
+    } catch (err) {
+      const detail = err.response?.data?.detail || "Couldn't send code";
+      const wait = /Wait (\d+)s/.exec(detail);
+      if (wait) setCooldown(Number(wait[1]));
+      toast.error(detail);
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const confirmReset = async (e) => {
+    e.preventDefault();
+    if (busy || !emailValid || code.length !== 6 || resetPassword.length < 6) return;
+    setBusy(true);
+    try {
+      await api.post('/auth/forgot-password/confirm', { email, code, new_password: resetPassword });
+      toast.success('Password updated! Login with your new password.');
+      setForgotMode(false);
+      setIsLogin(true);
+      setCode('');
+      setCodeSent(false);
+      setResetPassword('');
+      setPassword('');
+    } catch (err) {
+      toast.error(err.response?.data?.detail || "Couldn't reset password");
+    } finally {
+      setBusy(false);
+    }
   };
 
   useEffect(() => {
@@ -618,6 +660,93 @@ const AuthPage = () => {
       <h1 className="text-5xl font-black italic tracking-tighter mb-2 bg-gradient-to-br from-[#D2FF00] to-[#ffffff] bg-clip-text text-transparent pr-3">SOLRIDE</h1>
       <p className="text-zinc-500 mb-10 tracking-[0.2em] text-xs">Ride. Track. Earn.</p>
 
+      {forgotMode ? (
+        <form onSubmit={confirmReset} className="w-full max-w-sm space-y-4" data-testid="forgot-password-form">
+          <div className="space-y-1">
+            <h2 className="text-lg font-black uppercase tracking-tight text-white">Reset Password</h2>
+            <p className="text-xs text-zinc-500">Enter your account email to get a 6-digit recovery code.</p>
+          </div>
+          <div className="space-y-2">
+            <label className="text-[10px] uppercase text-zinc-500 tracking-widest">Email</label>
+            <div className="flex gap-2">
+              <input
+                type="email"
+                value={email}
+                data-testid="forgot-email-input"
+                onChange={e => { setEmail(e.target.value.trim()); setCodeSent(false); setCode(''); }}
+                className="flex-1 min-w-0 text-white bg-zinc-900/80 border border-zinc-800 focus:border-[#D2FF00]/50 rounded-xl h-12 px-4 text-base outline-none"
+                placeholder="you@email.com"
+                autoCapitalize="off"
+                autoCorrect="off"
+                autoComplete="email"
+                inputMode="email"
+              />
+              <button
+                type="button"
+                onClick={sendResetCode}
+                disabled={sending || !emailValid || cooldown > 0}
+                data-testid="forgot-send-code-button"
+                className="px-4 h-12 rounded-xl bg-zinc-800 text-[#D2FF00] text-xs font-bold uppercase whitespace-nowrap disabled:opacity-50"
+              >
+                {sending ? '...' : cooldown > 0 ? `${cooldown}s` : codeSent ? 'Resend' : 'Send code'}
+              </button>
+            </div>
+          </div>
+
+          {codeSent && (
+            <>
+              <div className="space-y-2">
+                <label className="text-[10px] uppercase text-zinc-500 tracking-widest">6-digit code</label>
+                <input
+                  value={code}
+                  onChange={e => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  data-testid="forgot-code-input"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={6}
+                  placeholder="------"
+                  className="w-full text-white bg-zinc-900/80 border border-zinc-800 focus:border-[#D2FF00]/50 rounded-xl h-12 px-4 text-base tracking-[0.5em] outline-none"
+                />
+              </div>
+              <div className="space-y-2">
+                <label className="text-[10px] uppercase text-zinc-500 tracking-widest">New password</label>
+                <input
+                  type="password"
+                  value={resetPassword}
+                  onChange={e => setResetPassword(e.target.value)}
+                  data-testid="forgot-new-password-input"
+                  autoComplete="new-password"
+                  placeholder="Min 6 characters"
+                  className="w-full text-white bg-zinc-900/80 border border-zinc-800 focus:border-[#D2FF00]/50 rounded-xl h-12 px-4 text-base outline-none"
+                />
+                {resetPassword.length > 0 && resetPassword.length < 6 && (
+                  <p className="text-[11px] text-[#FF3366]">At least 6 characters</p>
+                )}
+              </div>
+              <button
+                type="submit"
+                disabled={busy || code.length !== 6 || resetPassword.length < 6}
+                data-testid="forgot-submit-button"
+                className="w-full bg-[#D2FF00] text-black hover:bg-[#c2eb00] font-semibold tracking-wider rounded-full h-12 text-base mt-2 shadow-[0_0_20px_rgba(210,255,0,0.15)] active:scale-[0.98] transition-all disabled:opacity-50"
+              >
+                {busy ? 'Updating...' : 'Set New Password'}
+              </button>
+            </>
+          )}
+
+          <div className="text-center pt-2">
+            <button
+              type="button"
+              onClick={() => { setForgotMode(false); setCode(''); setCodeSent(false); setResetPassword(''); }}
+              data-testid="forgot-back-button"
+              className="text-xs text-zinc-500 hover:text-[#D2FF00] tracking-wider transition-colors"
+            >
+              Back to login
+            </button>
+          </div>
+        </form>
+      ) : (
+      <>
       <form onSubmit={handleSubmit} className="w-full max-w-sm space-y-4" data-testid="auth-form">
         <div className="space-y-2">
           <label className="text-[10px] uppercase text-zinc-500 tracking-widest">Username</label>
@@ -643,6 +772,18 @@ const AuthPage = () => {
           />
           {!isLogin && password.length > 0 && password.length < 6 && (
             <p className="text-[11px] text-[#FF3366]">At least 6 characters</p>
+          )}
+          {isLogin && (
+            <div className="flex justify-end">
+              <button
+                type="button"
+                data-testid="auth-forgot-password-button"
+                onClick={() => { setForgotMode(true); setCode(''); setCodeSent(false); setCooldown(0); }}
+                className="text-xs text-zinc-400 hover:text-[#D2FF00] transition-colors"
+              >
+                Forgot password?
+              </button>
+            </div>
           )}
         </div>
 
@@ -692,6 +833,8 @@ const AuthPage = () => {
           {isLogin ? 'Need an account? Register' : 'Have an account? Login'}
         </button>
       </div>
+      </>
+      )}
 
       <div className="mt-10 flex flex-col items-center gap-3">
         <Link to="/welcome" className="text-[10px] tracking-[0.2em] uppercase text-zinc-500 hover:text-[#D2FF00] font-bold py-2 transition-colors">
