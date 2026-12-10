@@ -868,7 +868,7 @@ const Dashboard = () => {
   const missing = required.filter(f => !user[f] || String(user[f]).trim() === '');
 
   const quickLinks = [
-    { to: '/spots', icon: MapPin, title: 'Spots Map', sub: 'Find spots · Live riders', color: '#00D2FF', tag: 'Navigate', id: 'spots' },
+    { to: '/spots', icon: MapPin, title: 'Spots Map', sub: 'Find spots · Live riders', color: '#00D2FF', tag: 'New', id: 'spots' },
     { to: '/chat', icon: MessageCircle, title: 'Global Chat', sub: 'Talk to skaters worldwide', color: '#D2FF00', tag: 'Live', id: 'chat' },
     ...(user.is_admin ? [{ to: '/admin', icon: Shield, title: 'Admin Panel', sub: 'Moderate · Manage', color: '#FF3366', id: 'admin' }] : []),
   ];
