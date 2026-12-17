@@ -2229,7 +2229,7 @@ async def buy_shop_item(data: ShopBuyRequest, current_user: dict = Depends(get_c
     supabase.table('shop_orders').insert(order).execute()
     return {"ok": True, "order": order, "new_balance": new_balance}
 
-    NEWS_ITEMS = [
+NEWS_ITEMS = [
     {
         "id": "news-shop-drop-1",
         "tag": "Drop",

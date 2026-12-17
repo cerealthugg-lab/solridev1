@@ -1610,7 +1610,7 @@ function App() {
                     <Route path="/privacy" element={<LegalPage kind="privacy" />} />
                     <Route path="/terms" element={<LegalPage kind="terms" />} />
                     <Route path="/shop" element={<PrivateRoute><ShopWrapper /></PrivateRoute>} />
-                    <Route path="/news" element={<PrivateRoute><NewsWrapper /> </PrivateRoute>} />
+                    <Route path="/news" element={<PrivateRoute><NewsPage /> </PrivateRoute>} />
               </Routes>
             </Suspense>
           </Layout>
