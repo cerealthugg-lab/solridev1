@@ -2157,7 +2157,7 @@ SHOP_ITEMS = [
         "subtitle": "All-in-one T-tool · Sockets, Allen key & Phillips",
         "description": "Custom SOLRIDE metal skate tool. Redeem with earned DFQ hype points — leave your IG, Telegram, or city so we can arrange handoff/shipping.",
         "price": 100.0,
-        "image": "/tool-3d.gif",
+        "image": "/tool.mp4",
         "badge": "Limited Drop",
         "in_stock": True,
     }

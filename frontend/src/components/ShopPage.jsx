@@ -92,13 +92,26 @@ export default function ShopPage({ user, fetchUser }) {
             {/* 3D GIF Stage */}
             <div className="relative aspect-square bg-[#09090b] flex items-center justify-center overflow-hidden border-b border-neutral-900">
               <div className="absolute w-56 h-56 rounded-full bg-[#D2FF00]/15 blur-3xl pointer-events-none" />
-              {!imgError ? (
-                <img
-                  src={item.image}
-                  alt={item.name}
-                  onError={() => setImgError(true)}
-                  className="relative z-10 w-full h-full object-contain p-6"
-                />
+                            {!imgError ? (
+                /\.(mp4|webm|mov)$/i.test(item.image || '') ? (
+                  <video
+                    src={item.image}
+                    autoPlay
+                    loop
+                    muted
+                    playsInline
+                    preload="auto"
+                    onError={() => setImgError(true)}
+                    className="relative z-10 w-full h-full object-contain p-6 pointer-events-none"
+                  />
+                ) : (
+                  <img
+                    src={item.image}
+                    alt={item.name}
+                    onError={() => setImgError(true)}
+                    className="relative z-10 w-full h-full object-contain p-6"
+                  />
+                )
               ) : (
                 <div className="relative z-10 flex flex-col items-center gap-2 text-neutral-600">
                   <Wrench size={56} className="text-[#D2FF00]" />
