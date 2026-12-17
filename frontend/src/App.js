@@ -1607,7 +1607,7 @@ function App() {
                     <Route path="/admin" element={<PrivateRoute><AdminWrapper /></PrivateRoute>} />
                     <Route path="/privacy" element={<LegalPage kind="privacy" />} />
                     <Route path="/terms" element={<LegalPage kind="terms" />} />
-                    <Route path="/shop" element={<PrivateRoute><ShopWrapeer /> </PrivateRoute>} />
+                    <Route path="/shop" element={<PrivateRoute><ShopWrapper /></PrivateRoute>} />
               </Routes>
             </Suspense>
           </Layout>
