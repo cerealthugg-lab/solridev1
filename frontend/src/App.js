@@ -7,7 +7,7 @@ import { Toaster, toast } from "./components/ui/sonner";
 import { Button } from "./components/ui/button";
 import { Input } from "./components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "./components/ui/card";
-import { Home, MapPin, Wallet, User, Play, Square, Send, LogOut, Wrench, Volume2, Navigation, Battery, Wifi, WifiOff, Radio, Crosshair, History, Zap, Lock, Flame, Shield, Sparkles, ShoppingBag } from 'lucide-react';
+import { Home, MapPin, Wallet, User, Play, Square, Send, LogOut, Wrench, Volume2, Navigation, Battery, Wifi, WifiOff, Radio, Crosshair, History, Zap, Lock, Flame, Shield, Sparkles, ShoppingBag, Newspaper } from 'lucide-react';
 import { Label } from "./components/ui/label";
 import { MapContainer, TileLayer, Marker, Popup, Polyline, useMap } from 'react-leaflet';
 import L from 'leaflet';
@@ -28,6 +28,7 @@ const AdminPage = lazy(() => import('./components/AdminPage'));
 const LegalPage = lazy(() => import('./components/LegalPage'));
 const SpotPage = lazy(() => import('./components/SpotPage'));
 const ShopPage = lazy(() => import('./components/ShopPage'));
+const NewsPage = lazy(() => import('./components/NewsPage'));
 // Fix Leaflet marker icons
 delete L.Icon.Default.prototype._getIconUrl;
 L.Icon.Default.mergeOptions({
@@ -872,6 +873,7 @@ const Dashboard = () => {
   const quickLinks = [
     { to: '/spots', icon: MapPin, title: 'Spots Map', sub: 'Find spots · Live riders', color: '#00D2FF', tag: 'Explore', id: 'spots' },
     { to: '/chat', icon: MessageCircle, title: 'Global Chat', sub: 'Talk to skaters worldwide', color: '#D2FF00', tag: 'Live', id: 'chat' },
+    { to: '/news', icon: Newspaper, title: 'SOLRIDE News', sub: 'Drops · Flow interviews · Challenges', color: '#FF3366', tag: 'New', id: 'news' },
     { to: '/shop', icon: ShoppingBag, title: 'SOLRIDE Shop', sub: 'Redeem 3D Skate Tool for DFQ', color: '#D2FF00', tag: 'Drop', id: 'shop' },
     ...(user.is_admin ? [{ to: '/admin', icon: Shield, title: 'Admin Panel', sub: 'Moderate · Manage', color: '#FF3366', id: 'admin' }] : []),
   ];
@@ -1608,6 +1610,7 @@ function App() {
                     <Route path="/privacy" element={<LegalPage kind="privacy" />} />
                     <Route path="/terms" element={<LegalPage kind="terms" />} />
                     <Route path="/shop" element={<PrivateRoute><ShopWrapper /></PrivateRoute>} />
+                    <Route path="/news" element={<PrivateRoute><NewsWrapper /> </PrivateRoute>} />
               </Routes>
             </Suspense>
           </Layout>

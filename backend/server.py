@@ -2229,6 +2229,41 @@ async def buy_shop_item(data: ShopBuyRequest, current_user: dict = Depends(get_c
     supabase.table('shop_orders').insert(order).execute()
     return {"ok": True, "order": order, "new_balance": new_balance}
 
+    NEWS_ITEMS = [
+    {
+        "id": "news-shop-drop-1",
+        "tag": "Drop",
+        "title": "SOLRIDE 3D Skate Tool Now in the Shop",
+        "date": "2026-12-18",
+        "summary": "Stack DFQ by riding, pinning spots, and landing clips — then redeem your first real SOLRIDE T-Tool straight from the Shop.",
+        "cta_label": "Open Shop",
+        "cta_to": "/shop",
+    },
+    {
+        "id": "news-pro-card",
+        "tag": "Flow",
+        "title": "Road to Level 10: Unlock Your SOLRIDE Pro Card",
+        "date": "2026-12-15",
+        "summary": "Log 100 clips to reach Level 10, unlock your signed digital Pro Card, and get featured for upcoming IRL flow interviews and physical card drops.",
+        "cta_label": "View Profile",
+        "cta_to": "/profile",
+    },
+    {
+        "id": "news-freestyle-tricks",
+        "tag": "Update",
+        "title": "Post Freestyle Clips & Dedicated Spot Pages",
+        "date": "2026-12-10",
+        "summary": "You can now post clips directly from the Tricks feed with interactive 1:1 crop & zoom, or open any spot page to see every trick landed there.",
+        "cta_label": "Watch Tricks",
+        "cta_to": "/tricks",
+    },
+]
+
+
+@api.get("/news")
+async def get_news():
+    return NEWS_ITEMS
+
     # Everything under this line is unvisible to an app.
 app.include_router(api)
 
