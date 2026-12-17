@@ -7,7 +7,7 @@ import { Toaster, toast } from "./components/ui/sonner";
 import { Button } from "./components/ui/button";
 import { Input } from "./components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "./components/ui/card";
-import { Home, MapPin, Wallet, User, Play, Square, Send, LogOut, Wrench, Volume2, Navigation, Battery, Wifi, WifiOff, Radio, Crosshair, History, Zap, Lock, Flame, Shield, Sparkles } from 'lucide-react';
+import { Home, MapPin, Wallet, User, Play, Square, Send, LogOut, Wrench, Volume2, Navigation, Battery, Wifi, WifiOff, Radio, Crosshair, History, Zap, Lock, Flame, Shield, Sparkles, ShoppingBag } from 'lucide-react';
 import { Label } from "./components/ui/label";
 import { MapContainer, TileLayer, Marker, Popup, Polyline, useMap } from 'react-leaflet';
 import L from 'leaflet';
@@ -27,6 +27,7 @@ const Conversation = lazy(() => import("./components/Conversation"));
 const AdminPage = lazy(() => import('./components/AdminPage'));
 const LegalPage = lazy(() => import('./components/LegalPage'));
 const SpotPage = lazy(() => import('./components/SpotPage'));
+const ShopPage = lazy(() => import('./components/ShopPage'));
 // Fix Leaflet marker icons
 delete L.Icon.Default.prototype._getIconUrl;
 L.Icon.Default.mergeOptions({
@@ -867,9 +868,11 @@ const Dashboard = () => {
   const isComplete = filled === total;
   const missing = required.filter(f => !user[f] || String(user[f]).trim() === '');
 
+  
   const quickLinks = [
-    { to: '/spots', icon: MapPin, title: 'Spots Map', sub: 'Find spots · Live riders', color: '#00D2FF', tag: 'New', id: 'spots' },
+    { to: '/spots', icon: MapPin, title: 'Spots Map', sub: 'Find spots · Live riders', color: '#00D2FF', tag: 'Explore', id: 'spots' },
     { to: '/chat', icon: MessageCircle, title: 'Global Chat', sub: 'Talk to skaters worldwide', color: '#D2FF00', tag: 'Live', id: 'chat' },
+    { to: '/shop', icon: ShoppingBag, title: 'SOLRIDE Shop', sub: 'Redeem 3D Skate Tool for DFQ', color: '#D2FF00', tag: 'Drop', id: 'shop' },
     ...(user.is_admin ? [{ to: '/admin', icon: Shield, title: 'Admin Panel', sub: 'Moderate · Manage', color: '#FF3366', id: 'admin' }] : []),
   ];
 
@@ -1540,6 +1543,11 @@ const SpotPageWrapper = () => {
   return <SpotPage currentUser={user} />;
 };
 
+const ShopWrapper = () => { 
+  const { user, fetchUser } = useAuth();
+  return <ShopPage user={user} fetchUser={fetchUser} />;
+};
+
 const AdminWrapper = () => {
   const { user } = useAuth();
   return <AdminPage currentUser={user} />;
@@ -1599,6 +1607,7 @@ function App() {
                     <Route path="/admin" element={<PrivateRoute><AdminWrapper /></PrivateRoute>} />
                     <Route path="/privacy" element={<LegalPage kind="privacy" />} />
                     <Route path="/terms" element={<LegalPage kind="terms" />} />
+                    <Route path="/shop" element={<PrivateRoute><ShopWrapeer /> </PrivateRoute>} />
               </Routes>
             </Suspense>
           </Layout>

@@ -2150,6 +2150,85 @@ async def get_notifications(current_user: dict = Depends(get_current_user)):
     items.sort(key=lambda x: x.get('created_at') or '', reverse=True)
     return items[:40]
 
+SHOP_ITEMS = [
+    {
+        "id": "solride-skate-tool",
+        "name": "SOLRIDE 3D Skate Tool",
+        "subtitle": "All-in-one T-tool · Sockets, Allen key & Phillips",
+        "description": "Custom SOLRIDE metal skate tool. Redeem with earned DFQ hype points — leave your IG, Telegram, or city so we can arrange handoff/shipping.",
+        "price": 100.0,
+        "image": "/tool-3d.gif",
+        "badge": "Limited Drop",
+        "in_stock": True,
+    }
+]
+
+
+class ShopBuyRequest(BaseModel):
+    item_id: str
+    contact_note: str = ""
+
+
+@api.get("/shop/items")
+async def get_shop_items():
+    return SHOP_ITEMS
+
+
+@api.get("/shop/orders")
+async def get_my_shop_orders(current_user: dict = Depends(get_current_user)):
+    res = _safe(lambda: supabase.table('shop_orders').select('*')
+        .eq('username', current_user['username'])
+        .order('created_at', desc=True).limit(50).execute())
+    return (res and res.data) or []
+
+
+@api.post("/shop/buy")
+async def buy_shop_item(data: ShopBuyRequest, current_user: dict = Depends(get_current_user)):
+    item = next((i for i in SHOP_ITEMS if i["id"] == data.item_id), None)
+    if not item:
+        raise HTTPException(404, "Item not found")
+    if not item.get("in_stock", True):
+        raise HTTPException(400, "Out of stock")
+
+    contact = (data.contact_note or "").strip()[:300]
+    if len(contact) < 3:
+        raise HTTPException(400, "Add your IG, email, or delivery details so we can send your tool")
+
+    price = float(item["price"])
+    balance = float(current_user.get("wallet_balance") or 0)
+    if balance < price:
+        raise HTTPException(400, f"Need {price:g} DFQ (you have {balance:.2f} DFQ)")
+
+    new_balance = round(balance - price, 4)
+    now = datetime.now(timezone.utc).isoformat()
+    order_id = str(uuid.uuid4())
+
+    supabase.table('users').update({'wallet_balance': new_balance}).eq(
+        'username', current_user['username']
+    ).execute()
+
+    supabase.table('transactions').insert({
+        'id': str(uuid.uuid4()),
+        'sender_id': current_user['username'],
+        'receiver_id': 'SOLRIDE_SHOP',
+        'amount': price,
+        'timestamp': now,
+        'type': 'shop_purchase',
+    }).execute()
+
+    order = {
+        'id': order_id,
+        'username': current_user['username'],
+        'item_id': item['id'],
+        'item_name': item['name'],
+        'price_dfq': price,
+        'contact_note': contact,
+        'status': 'pending',
+        'created_at': now,
+    }
+    supabase.table('shop_orders').insert(order).execute()
+    return {"ok": True, "order": order, "new_balance": new_balance}
+
     # Everything under this line is unvisible to an app.
 app.include_router(api)
 
